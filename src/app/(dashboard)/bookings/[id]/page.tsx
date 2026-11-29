@@ -216,6 +216,35 @@ export default function BookingDetailPage() {
     }
   };
 
+  const openRegenerateInvoiceConfirm = (invoiceId: string) => {
+    setConfirmAction({
+      title: "Regenerate Invoice?",
+      description:
+        "This will refresh the invoice using the latest booking details and financial values. The existing invoice number will remain unchanged.",
+      confirmText: "Regenerate Invoice",
+      variant: "default",
+      action: async () => {
+        try {
+          setActionLoading(true);
+          const res = await fetch(`/api/invoices/${invoiceId}/regenerate`, {
+            method: "POST",
+          });
+          const json = await res.json();
+          if (!res.ok) {
+            throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
+          }
+          toast.success("Invoice regenerated successfully with latest booking values.");
+          setConfirmAction(null);
+          await fetchBooking(true);
+        } catch (err: unknown) {
+          toast.error(err instanceof Error ? err.message : "Failed to regenerate invoice.");
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
   // Add Payment Modal State
   const [isAddPaymentOpen, setIsAddPaymentOpen] = React.useState(false);
   const [paymentAmount, setPaymentAmount] = React.useState("");
@@ -641,40 +670,16 @@ export default function BookingDetailPage() {
                         <Download className="mr-2 h-3.5 w-3.5 text-slate-500" />
                         Download Invoice PDF
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setConfirmAction({
-                            title: "Regenerate Invoice?",
-                            description: "This will refresh the invoice using the latest booking details and financial values. The existing invoice number will remain unchanged.",
-                            confirmText: "Regenerate Invoice",
-                            variant: "default",
-                            action: async () => {
-                              try {
-                                setActionLoading(true);
-                                const res = await fetch(`/api/invoices/${activeInvoice.id}/regenerate`, {
-                                  method: "POST",
-                                });
-                                const json = await res.json();
-                                if (!res.ok) {
-                                  throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
-                                }
-                                toast.success("Invoice regenerated successfully with latest booking values.");
-                                setConfirmAction(null);
-                                await fetchBooking(true);
-                              } catch (err: any) {
-                                toast.error(err?.message || "Failed to regenerate invoice.");
-                              } finally {
-                                setActionLoading(false);
-                              }
-                            },
-                          });
-                        }}
-                        disabled={isReadOnly || actionLoading || activeInvoice.status === "CANCELLED"}
-                        className="text-xs cursor-pointer rounded-md"
-                      >
-                        <RefreshCw className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                        Regenerate Invoice
-                      </DropdownMenuItem>
+                      {activeInvoice.status === "DRAFT" && (
+                        <DropdownMenuItem
+                          onClick={() => openRegenerateInvoiceConfirm(activeInvoice.id)}
+                          disabled={isReadOnly || actionLoading}
+                          className="text-xs cursor-pointer rounded-md"
+                        >
+                          <RefreshCw className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                          Regenerate Invoice
+                        </DropdownMenuItem>
+                      )}
                     </>
                   ) : (booking.status === BookingStatus.CONFIRMED ||
                       booking.status === BookingStatus.ONGOING ||
@@ -1792,38 +1797,11 @@ export default function BookingDetailPage() {
                       </a>
                     </div>
 
-                    {activeInvoice.status !== "CANCELLED" && (
+                    {activeInvoice.status === "DRAFT" && (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          setConfirmAction({
-                            title: "Regenerate Invoice?",
-                            description:
-                              "This will refresh the invoice using the latest booking details and financial values. The existing invoice number will remain unchanged.",
-                            confirmText: "Regenerate Invoice",
-                            variant: "default",
-                            action: async () => {
-                              try {
-                                setActionLoading(true);
-                                const res = await fetch(`/api/invoices/${activeInvoice.id}/regenerate`, {
-                                  method: "POST",
-                                });
-                                const json = await res.json();
-                                if (!res.ok) {
-                                  throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
-                                }
-                                toast.success("Invoice regenerated successfully with latest booking values.");
-                                setConfirmAction(null);
-                                await fetchBooking(true);
-                              } catch (err: any) {
-                                toast.error(err?.message || "Failed to regenerate invoice.");
-                              } finally {
-                                setActionLoading(false);
-                              }
-                            },
-                          });
-                        }}
+                        onClick={() => openRegenerateInvoiceConfirm(activeInvoice.id)}
                         disabled={isReadOnly || actionLoading}
                         className="w-full justify-center bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 rounded-lg cursor-pointer text-slate-700"
                         title="Refresh invoice snapshot from latest booking/quotation state while keeping the same invoice number"
