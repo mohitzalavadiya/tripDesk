@@ -1,3 +1,4 @@
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import {
 InvoiceQueryInput,
@@ -180,7 +181,7 @@ export const invoiceService = {
     });
 
     if (!booking) {
-      throw new Error("Booking not found or does not belong to this agency.");
+      throw new NotFoundError("Booking not found or does not belong to this agency.");
     }
 
     const eligibleStatuses: BookingStatus[] = [
@@ -190,7 +191,9 @@ export const invoiceService = {
     ];
 
     if (!eligibleStatuses.includes(booking.status)) {
-      throw new Error(`Invoices can only be created for CONFIRMED, ONGOING, or COMPLETED bookings. Current status is ${booking.status}.`);
+      throw new ValidationError(
+        `Invoices can only be created for CONFIRMED, ONGOING, or COMPLETED bookings. Current status is ${booking.status}.`
+      );
     }
 
     // Derive customer-facing service selling amounts (including internal markup without exposing it as a line item)
@@ -302,9 +305,9 @@ export const invoiceService = {
       const result = await prisma.$transaction(
         async (tx) => {
           // Acquire booking-scoped advisory lock to prevent concurrent duplicate issuance/sequence waste
-          if (tx.$queryRaw) {
+          if (typeof tx.$executeRaw === "function") {
             const lockKey = `invoice:${agencyId}:${bookingId}`;
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
           }
 
           // Check for existing invoice for this booking (using composite unique selector)
@@ -451,7 +454,7 @@ export const invoiceService = {
 
           if (existingActive) {
             if (existingActive.status === InvoiceStatus.CANCELLED) {
-              throw new Error("Cannot regenerate a cancelled invoice.");
+              throw new ConflictError("Cannot regenerate a cancelled invoice.");
             }
 
             // Invoice Immutability Guard:
@@ -1278,11 +1281,11 @@ export const invoiceService = {
     });
 
     if (!invoice) {
-      throw new Error("Invoice not found.");
+      throw new NotFoundError("Invoice not found.");
     }
 
     if (invoice.status !== InvoiceStatus.DRAFT) {
-      throw new Error(`Only DRAFT invoices can be edited. This invoice is ${invoice.status} and immutable.`);
+      throw new ConflictError(`Only DRAFT invoices can be edited. This invoice is ${invoice.status} and immutable.`);
     }
 
     const rawItems = input.items
@@ -1307,7 +1310,7 @@ export const invoiceService = {
     const dueDate = input.dueDate ? new Date(input.dueDate) : invoice.dueDate;
 
     if (dueDate < invoiceDate) {
-      throw new Error("Due Date must be on or after the Invoice Date.");
+      throw new ValidationError("Due Date must be on or after the Invoice Date.");
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -1404,29 +1407,29 @@ export const invoiceService = {
       });
 
       if (!invoice) {
-        throw new Error("Invoice not found.");
+        throw new NotFoundError("Invoice not found.");
       }
 
       if (invoice.status !== InvoiceStatus.DRAFT) {
-        throw new Error(`Only DRAFT invoices can be issued. Current status is ${invoice.status}.`);
+        throw new ConflictError(`Only DRAFT invoices can be issued. Current status is ${invoice.status}.`);
       }
 
       if (!invoice.items || invoice.items.length === 0) {
-        throw new Error("Invoice must have at least one line item before issuance.");
+        throw new ValidationError("Invoice must have at least one line item before issuance.");
       }
 
       for (const item of invoice.items) {
         if (item.quantity <= 0) {
-          throw new Error(`Line item "${item.description}" has invalid quantity (${item.quantity}). Quantity must be > 0.`);
+          throw new ValidationError(`Line item "${item.description}" has invalid quantity (${item.quantity}). Quantity must be > 0.`);
         }
         if (Number(item.rate) < 0) {
-          throw new Error(`Line item "${item.description}" has negative rate. Rate cannot be negative.`);
+          throw new ValidationError(`Line item "${item.description}" has negative rate. Rate cannot be negative.`);
         }
       }
 
       const dueDate = input?.dueDate ? new Date(input.dueDate) : invoice.dueDate;
       if (dueDate < invoice.invoiceDate) {
-        throw new Error("Due Date must be on or after the Invoice Date.");
+        throw new ValidationError("Due Date must be on or after the Invoice Date.");
       }
 
       // Generate next sequential number atomically
@@ -1495,11 +1498,11 @@ export const invoiceService = {
     });
 
     if (!invoice) {
-      throw new Error("Invoice not found.");
+      throw new NotFoundError("Invoice not found.");
     }
 
     if (invoice.status !== InvoiceStatus.DRAFT) {
-      throw new Error(`Cannot delete an issued invoice (${invoice.status}). Issued invoices must be cancelled instead.`);
+      throw new ConflictError(`Cannot delete an issued invoice (${invoice.status}). Issued invoices must be cancelled instead.`);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -1524,7 +1527,7 @@ export const invoiceService = {
     reason: string
   ): Promise<InvoiceWithDetails> {
     if (!reason || reason.trim().length < 3) {
-      throw new Error("A valid cancellation reason (minimum 3 characters) is required.");
+      throw new ValidationError("A valid cancellation reason (minimum 3 characters) is required.");
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -1533,19 +1536,19 @@ export const invoiceService = {
       });
 
       if (!invoice) {
-        throw new Error("Invoice not found.");
+        throw new NotFoundError("Invoice not found.");
       }
 
       if (invoice.status === InvoiceStatus.DRAFT) {
-        throw new Error("Draft invoices must be deleted rather than cancelled.");
+        throw new ConflictError("Draft invoices must be deleted rather than cancelled.");
       }
 
       if (invoice.status === InvoiceStatus.PAID) {
-        throw new Error("Fully PAID invoices cannot be cancelled. If a refund is needed, handle via manual refund adjustments.");
+        throw new ConflictError("Fully PAID invoices cannot be cancelled. If a refund is needed, handle via manual refund adjustments.");
       }
 
       if (invoice.status === InvoiceStatus.CANCELLED) {
-        throw new Error("Invoice is already cancelled.");
+        throw new ConflictError("Invoice is already cancelled.");
       }
 
       const cancelled = await tx.invoice.update({
@@ -1598,10 +1601,10 @@ export const invoiceService = {
     });
 
     if (!cancelled) {
-      throw new Error("Cancelled invoice not found.");
+      throw new NotFoundError("Cancelled invoice not found.");
     }
 
-    throw new Error(
+    throw new ConflictError(
       "Replacement invoices are discontinued under Decision #18. One Booking retains one persistent invoice record."
     );
   },
@@ -1622,21 +1625,21 @@ export const invoiceService = {
     });
 
     if (!invoice) {
-      throw new Error("Invoice not found or does not belong to this agency.");
+      throw new NotFoundError("Invoice not found or does not belong to this agency.");
     }
 
     if (invoice.status === InvoiceStatus.CANCELLED) {
-      throw new Error("Cannot regenerate a cancelled invoice.");
+      throw new ConflictError("Cannot regenerate a cancelled invoice.");
     }
 
     if (invoice.status !== InvoiceStatus.DRAFT) {
-      throw new Error(
+      throw new ConflictError(
         `Issued or paid invoices (${invoice.status}) are immutable historical accounting documents and cannot be regenerated in place.`
       );
     }
 
     if (!invoice.bookingId) {
-      throw new Error("Invoice is not associated with a booking.");
+      throw new ValidationError("Invoice is not associated with a booking.");
     }
 
     return this.getOrCreateInvoiceForBooking(agencyId, invoice.bookingId);
