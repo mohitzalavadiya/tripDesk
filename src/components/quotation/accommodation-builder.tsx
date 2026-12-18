@@ -281,6 +281,8 @@ export function AccommodationBuilder({
   const hotelDropdownRef = React.useRef<HTMLDivElement | null>(null);
   const [hotelSearch, setHotelSearch] = React.useState("");
   const [hotelResults, setHotelResults] = React.useState<HotelOption[]>([]);
+  const [hotelPage, setHotelPage] = React.useState(1);
+  const [hotelTotalPages, setHotelTotalPages] = React.useState(1);
   const [searchingHotels, setSearchingHotels] = React.useState(false);
   const [quickAddOpen, setQuickAddOpen] = React.useState(false);
   const [quickAddSaving, setQuickAddSaving] = React.useState(false);
@@ -316,19 +318,32 @@ export function AccommodationBuilder({
   const [inclusionDesc, setInclusionDesc] = React.useState("");
   const [inclusionPrice, setInclusionPrice] = React.useState("");
 
-  const searchHotels = React.useCallback(async (q: string, destId: string) => {
+  const searchHotels = React.useCallback(async (q: string, destId: string, page = 1) => {
     if (!destId) {
       setHotelResults([]);
+      setHotelPage(1);
+      setHotelTotalPages(1);
       return;
     }
     setSearchingHotels(true);
     try {
-      const params = new URLSearchParams({ limit: "20", destinationId: destId });
+      const params = new URLSearchParams({
+        limit: "20",
+        page: String(page),
+        destinationId: destId,
+      });
       if (q.trim()) params.set("search", q.trim());
       const res = await fetch(`/api/hotels?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
-        setHotelResults(json.data || []);
+        const incoming: HotelOption[] = json.data || [];
+        setHotelResults((prev) => {
+          if (page === 1) return incoming;
+          const seen = new Set(prev.map((h) => h.id));
+          return [...prev, ...incoming.filter((h) => !seen.has(h.id))];
+        });
+        setHotelPage(page);
+        setHotelTotalPages(Number(json.meta?.totalPages || 1));
       }
     } catch {
       // ignore transient search errors
@@ -1091,30 +1106,42 @@ export function AccommodationBuilder({
                           No hotels found for this destination. Use &quot;Add New Hotel&quot; above.
                         </div>
                       ) : (
-                        hotelResults.map((h) => (
-                          <button
-                            key={h.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedHotel(h);
-                              setHotelDropdownOpen(false);
-                            }}
-                            className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-xs"
-                          >
-                            <div>
-                              <div className="font-medium text-slate-900">{h.name}</div>
-                              <div className="text-slate-500">
-                                {[h.city, h.address].filter(Boolean).join(" · ") || "Location not set"}
+                        <>
+                          {hotelResults.map((h) => (
+                            <button
+                              key={h.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedHotel(h);
+                                setHotelDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-xs"
+                            >
+                              <div>
+                                <div className="font-medium text-slate-900">{h.name}</div>
+                                <div className="text-slate-500">
+                                  {[h.city, h.address].filter(Boolean).join(" · ") || "Location not set"}
+                                </div>
                               </div>
-                            </div>
-                            {h.category && (
-                              <Badge variant="outline" className="text-[11px] flex items-center gap-1">
-                                <Star className="w-3 h-3 text-amber-500" />
-                                {h.category}
-                              </Badge>
-                            )}
-                          </button>
-                        ))
+                              {h.category && (
+                                <Badge variant="outline" className="text-[11px] flex items-center gap-1">
+                                  <Star className="w-3 h-3 text-amber-500" />
+                                  {h.category}
+                                </Badge>
+                              )}
+                            </button>
+                          ))}
+                          {hotelPage < hotelTotalPages && (
+                            <button
+                              type="button"
+                              disabled={searchingHotels}
+                              onClick={() => searchHotels(hotelSearch, selectedDestinationId, hotelPage + 1)}
+                              className="w-full py-2 text-center text-xs font-medium text-indigo-600 hover:bg-indigo-50/50"
+                            >
+                              {searchingHotels ? "Loading..." : "Load more hotels"}
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   )}

@@ -237,18 +237,38 @@ export default function TripDetailPage() {
     }
   }, [id]);
 
-  // Fetch master inventories for pickers
-  const fetchMasterInventories = React.useCallback(async () => {
-    try {
-      const [hRes, vRes, aRes] = await Promise.all([
-        hotelClient.getHotels({ limit: 100 }).catch(() => ({ success: true, data: [] as Hotel[] })),
-        vehicleClient.getVehicles({ limit: 100 }).catch(() => ({ success: true, data: [] as Vehicle[] })),
-        activityClient.getActivities({ limit: 100 }).catch(() => ({ success: true, data: [] as Activity[] })),
-      ]);
+  const [vehiclePage, setVehiclePage] = React.useState(1);
+  const [vehicleTotalPages, setVehicleTotalPages] = React.useState(1);
+  const [activityPage, setActivityPage] = React.useState(1);
+  const [activityTotalPages, setActivityTotalPages] = React.useState(1);
 
-      if (hRes.success && hRes.data) setMasterHotels(hRes.data);
-      if (vRes.success && vRes.data) setMasterVehicles(vRes.data);
-      if (aRes.success && aRes.data) setMasterActivities(aRes.data);
+  const loadedInventoriesRef = React.useRef<{ vehicles: boolean; activities: boolean }>({
+    vehicles: false,
+    activities: false,
+  });
+
+  // Lazy-fetch master inventories only when the corresponding tab is opened
+  const fetchMasterInventoryForTab = React.useCallback(async (tab: string) => {
+    try {
+      if (tab === "vehicles" && !loadedInventoriesRef.current.vehicles) {
+        loadedInventoriesRef.current.vehicles = true;
+        const vRes = await vehicleClient.getVehicles({ limit: 25, page: 1 })
+          .catch(() => ({ success: true, data: [] as Vehicle[] }));
+        if (vRes.success && vRes.data) {
+          setMasterVehicles(vRes.data);
+          setVehiclePage(1);
+          setVehicleTotalPages(Number((vRes as any).meta?.totalPages || 1));
+        }
+      } else if (tab === "activities" && !loadedInventoriesRef.current.activities) {
+        loadedInventoriesRef.current.activities = true;
+        const aRes = await activityClient.getActivities({ limit: 25, page: 1 })
+          .catch(() => ({ success: true, data: [] as Activity[] }));
+        if (aRes.success && aRes.data) {
+          setMasterActivities(aRes.data);
+          setActivityPage(1);
+          setActivityTotalPages(Number((aRes as any).meta?.totalPages || 1));
+        }
+      }
     } catch {
       // Non-blocking for master inventory
     }
@@ -257,9 +277,46 @@ export default function TripDetailPage() {
   React.useEffect(() => {
     if (id) {
       fetchTripDetails();
-      fetchMasterInventories();
     }
-  }, [id, fetchTripDetails, fetchMasterInventories]);
+  }, [id, fetchTripDetails]);
+
+  const loadMoreVehicles = React.useCallback(async () => {
+    if (vehiclePage >= vehicleTotalPages) return;
+    const nextPage = vehiclePage + 1;
+    const vRes = await vehicleClient
+      .getVehicles({ limit: 25, page: nextPage })
+      .catch(() => ({ success: true, data: [] as Vehicle[] }));
+    if (vRes.success && vRes.data) {
+      setMasterVehicles((prev) => {
+        const seen = new Set(prev.map((v) => v.id));
+        return [...prev, ...vRes.data!.filter((v) => !seen.has(v.id))];
+      });
+      setVehiclePage(nextPage);
+      setVehicleTotalPages(Number((vRes as any).meta?.totalPages || vehicleTotalPages));
+    }
+  }, [vehiclePage, vehicleTotalPages]);
+
+  const loadMoreActivities = React.useCallback(async () => {
+    if (activityPage >= activityTotalPages) return;
+    const nextPage = activityPage + 1;
+    const aRes = await activityClient
+      .getActivities({ limit: 25, page: nextPage })
+      .catch(() => ({ success: true, data: [] as Activity[] }));
+    if (aRes.success && aRes.data) {
+      setMasterActivities((prev) => {
+        const seen = new Set(prev.map((a) => a.id));
+        return [...prev, ...aRes.data!.filter((a) => !seen.has(a.id))];
+      });
+      setActivityPage(nextPage);
+      setActivityTotalPages(Number((aRes as any).meta?.totalPages || activityTotalPages));
+    }
+  }, [activityPage, activityTotalPages]);
+
+  React.useEffect(() => {
+    if (id) {
+      fetchMasterInventoryForTab(activeTab);
+    }
+  }, [id, activeTab, fetchMasterInventoryForTab]);
 
   const tripQuotations = trip?.quotations || [];
 

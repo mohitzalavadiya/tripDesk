@@ -492,28 +492,53 @@ export function usePlatformChat({
  * Hook for observing unread Support Chat count in the Sidebar and navigation.
  * Synchronizes with route changes, background notification refresh, and Realtime chat events.
  */
+let inFlightUnreadPromise: Promise<number> | null = null;
+let lastUnreadFetchedAt = 0;
+let lastUnreadValue = 0;
+
+async function fetchSharedUnreadCount(force = false): Promise<number> {
+  const now = Date.now();
+  if (!force && now - lastUnreadFetchedAt < 2000) {
+    return lastUnreadValue;
+  }
+  if (inFlightUnreadPromise) {
+    return inFlightUnreadPromise;
+  }
+  inFlightUnreadPromise = platformChatClient
+    .getUnreadCount()
+    .then((res) => {
+      if (res.success && res.data) {
+        lastUnreadValue = res.data.unreadCount || 0;
+        lastUnreadFetchedAt = Date.now();
+      }
+      return lastUnreadValue;
+    })
+    .finally(() => {
+      inFlightUnreadPromise = null;
+    });
+  return inFlightUnreadPromise;
+}
+
 export function usePlatformChatUnreadCount() {
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [unreadCount, setUnreadCount] = useState<number>(lastUnreadValue);
   const pathname = usePathname();
 
-  const refreshUnreadCount = useCallback(async () => {
+  const refreshUnreadCount = useCallback(async (force = false) => {
     try {
-      const res = await platformChatClient.getUnreadCount();
-      if (res.success && res.data) {
-        setUnreadCount(res.data.unreadCount || 0);
-      }
+      const count = await fetchSharedUnreadCount(force);
+      setUnreadCount(count);
     } catch {
       // Ignore background fetch error
     }
   }, []);
 
   useEffect(() => {
-    refreshUnreadCount();
+    refreshUnreadCount(false);
   }, [refreshUnreadCount, pathname]);
 
   useEffect(() => {
     const handleUpdate = () => {
-      refreshUnreadCount();
+      refreshUnreadCount(true);
     };
 
     if (typeof window !== "undefined") {

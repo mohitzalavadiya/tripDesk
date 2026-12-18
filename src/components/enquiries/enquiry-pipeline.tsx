@@ -1183,26 +1183,12 @@ export function EnquiryPipeline({
     }
   };
 
-  const [showClosedStages, setShowClosedStages] = React.useState(false);
-  const closedLeadsCount = React.useMemo(
-    () => enquiries.filter((e) => e.status === "LOST" || e.status === "CANCELLED").length,
-    [enquiries]
-  );
-
-  const visibleStages = React.useMemo(
-    () =>
-      showClosedStages || (enquiries.length > 0 && closedLeadsCount === enquiries.length)
-        ? PIPELINE_STAGES
-        : PIPELINE_STAGES.filter((s) => s.status !== "LOST" && s.status !== "CANCELLED"),
-    [showClosedStages, enquiries.length, closedLeadsCount]
-  );
-
   const kanbanColumns = (
     <div
       ref={boardRef}
       className="flex gap-3.5 overflow-x-auto pb-4 pt-1 min-h-[340px] kanban-scrollbar select-none"
     >
-      {visibleStages.map((stage) => {
+      {PIPELINE_STAGES.map((stage) => {
         const stageEnquiries = enquiries.filter(
           (e) => (optimisticStatusMap[e.id] ?? e.status) === stage.status
         );
@@ -1248,19 +1234,6 @@ export function EnquiryPipeline({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-end">
-        <button
-          type="button"
-          onClick={() => setShowClosedStages((v) => !v)}
-          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-            showClosedStages
-              ? "bg-slate-900 text-white border-slate-900"
-              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-          }`}
-        >
-          {showClosedStages ? "Hide" : "Show"} Lost &amp; Cancelled ({closedLeadsCount})
-        </button>
-      </div>
       {/* Horizontal Kanban Columns Container with DndContext */}
       {isMounted ? (
         <DndContext
