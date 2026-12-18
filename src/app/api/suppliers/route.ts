@@ -9,6 +9,7 @@ validateJson,
 validateQueryParams,
 } from "@/lib/api";
 import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { getMemberStaffGrants } from "@/lib/services/staff-permission-service";
 import { supplierService } from "@/lib/services/supplier-service";
 import {
 createSupplierSchema,
@@ -28,9 +29,12 @@ export async function GET(request: NextRequest) {
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "SUPPLIERS", "VIEW");
     const queryParams = validateQueryParams(supplierQuerySchema, request.nextUrl.searchParams);
 
-    const result = await supplierService.listSuppliers(context.agencyId, queryParams);
+    const [result, grants] = await Promise.all([
+      supplierService.listSuppliers(context.agencyId, queryParams),
+      getMemberStaffGrants(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
-    const items = context.isAgencyStaff ? redactStaffFinancials(result.items, context.dbUser.role) : result.items;
+    const items = redactStaffFinancials(result.items, context.dbUser.role, grants);
     return apiSuccess(items, 200, {
       total: result.total,
       page: result.page,

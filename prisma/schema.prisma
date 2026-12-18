@@ -99,6 +99,12 @@ enum QuotationStatus {
   CANCELLED
 }
 
+enum PackageOptionType {
+  DELUXE
+  PREMIUM
+  LUXURY
+}
+
 enum BookingStatus {
   DRAFT
   CONFIRMED
@@ -410,10 +416,11 @@ model Agency {
   destinations     Destination[]
   itineraryTemplates ItineraryTemplate[]
   hotels           Hotel[]
-  vehicles         Vehicle[]
-  activities       Activity[]
-  quotations       Quotation[]
-  bookings         Booking[]
+  vehicles                Vehicle[]
+  activities              Activity[]
+  quotations              Quotation[]
+  quotationPackageOptions QuotationPackageOption[]
+  bookings                Booking[]
   payments         Payment[]
   publicShareLinks PublicShareLink[]
   suppliers             Supplier[]
@@ -1086,14 +1093,16 @@ model Quotation {
   agency                Agency                      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   trip                  Trip                        @relation(fields: [tripId], references: [id], onDelete: Cascade)
   customer              Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  enquiries             Enquiry[]
-  items                 QuotationItem[]
-  proposalItems         QuotationProposalItem[]
-  paymentMilestones     QuotationPaymentMilestone[]
-  bookings              Booking[]
-  publicShareLinks      PublicShareLink[]
-  customerNotifications CustomerNotification[]
+  enquiries               Enquiry[]
+  packageOptions          QuotationPackageOption[]
+  items                   QuotationItem[]
+  proposalItems           QuotationProposalItem[]
+  paymentMilestones       QuotationPaymentMilestone[]
+  bookings                Booking[]
+  publicShareLinks        PublicShareLink[]
+  customerNotifications   CustomerNotification[]
 
+  @@unique([id, agencyId])
   @@unique([agencyId, quotationNumber, version])
   @@index([agencyId])
   @@index([tripId])
@@ -1105,12 +1114,51 @@ model Quotation {
 }
 
 // ═════════════════════════════════════════════════════════════════════
+// 13A. QUOTATION PACKAGE OPTION (Deluxe / Premium / Luxury)
+// ═════════════════════════════════════════════════════════════════════
+
+model QuotationPackageOption {
+  id             String            @id @default(cuid())
+  agencyId       String
+  quotationId    String
+  packageType    PackageOptionType
+  title          String?
+  description    String?
+  sortOrder      Int               @default(0)
+  subtotal       Decimal           @default(0) @db.Decimal(12, 2)
+  markupAmount   Decimal           @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal           @default(0) @db.Decimal(12, 2)
+  taxableAmount  Decimal           @default(0) @db.Decimal(12, 2)
+  taxAmount      Decimal           @default(0) @db.Decimal(12, 2)
+  cgstAmount     Decimal           @default(0) @db.Decimal(12, 2)
+  sgstAmount     Decimal           @default(0) @db.Decimal(12, 2)
+  igstAmount     Decimal           @default(0) @db.Decimal(12, 2)
+  finalAmount    Decimal           @default(0) @db.Decimal(12, 2)
+  isAccepted     Boolean           @default(false)
+  acceptedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  agency    Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  quotation Quotation       @relation(fields: [quotationId, agencyId], references: [id, agencyId], onDelete: Cascade)
+  items     QuotationItem[]
+  bookings  Booking[]
+
+  @@unique([quotationId, packageType])
+  @@unique([id, quotationId, agencyId])
+  @@index([agencyId])
+  @@index([quotationId])
+  @@map("quotation_package_options")
+}
+
+// ═════════════════════════════════════════════════════════════════════
 // 14. QUOTATION ITEM
 // ═════════════════════════════════════════════════════════════════════
 
 model QuotationItem {
   id               String   @id @default(cuid())
   quotationId      String
+  packageOptionId  String?
   type             String
   category         String?
   sourceType       String?
@@ -1132,9 +1180,11 @@ model QuotationItem {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  quotation     Quotation               @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  packageOption QuotationPackageOption? @relation(fields: [packageOptionId], references: [id], onDelete: Cascade)
 
   @@index([quotationId])
+  @@index([packageOptionId])
   @@map("quotation_items")
 }
 
@@ -1192,6 +1242,7 @@ model Booking {
   customerId         String
   quotationId        String?
   enquiryId          String?
+  packageOptionId    String?
   packageOptionName  String?
   bookingNumber      String
   status             BookingStatus        @default(CONFIRMED)
@@ -1221,10 +1272,11 @@ model Booking {
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 
-  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  trip      Trip       @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  quotation Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+  agency        Agency                  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  trip          Trip                    @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  quotation     Quotation?              @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  packageOption QuotationPackageOption? @relation(fields: [packageOptionId, quotationId, agencyId], references: [id, quotationId, agencyId], onDelete: Restrict)
+  enquiry       Enquiry?                @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
   customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
   payments         Payment[]
   invoices         Invoice[]
@@ -1242,6 +1294,7 @@ model Booking {
   @@index([tripId])
   @@index([customerId])
   @@index([quotationId])
+  @@index([packageOptionId])
   @@index([enquiryId])
   @@index([agencyId, status])
   @@index([agencyId, paymentStatus])

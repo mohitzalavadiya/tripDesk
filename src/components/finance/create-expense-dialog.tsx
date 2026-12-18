@@ -78,9 +78,10 @@ export function CreateExpenseDialog({
 
     setLoading(true);
     try {
-      const selectedB = bookings.find((b) => b.id === bookingId);
+      const normalizedBookingId = bookingId && bookingId !== "general" ? bookingId : null;
+      const selectedB = normalizedBookingId ? bookings.find((b) => b.id === normalizedBookingId) : undefined;
       await financeClient.createExpense({
-        bookingId: bookingId || null,
+        bookingId: normalizedBookingId,
         tripId: selectedB?.tripId || null,
         category,
         amount: numAmount,

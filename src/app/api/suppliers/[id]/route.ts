@@ -9,6 +9,7 @@ validateJson,
 validateRouteParams,
 } from "@/lib/api";
 import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { getMemberStaffGrants } from "@/lib/services/staff-permission-service";
 import { supplierService } from "@/lib/services/supplier-service";
 import {
 supplierIdParamSchema,
@@ -32,13 +33,16 @@ export async function GET(request: NextRequest, props: RouteProps) {
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "SUPPLIERS", "VIEW");
     const { id } = validateRouteParams(supplierIdParamSchema, await props.params);
 
-    const supplier = await supplierService.getSupplierDetails(context.agencyId, id);
+    const [supplier, grants] = await Promise.all([
+      supplierService.getSupplierDetails(context.agencyId, id),
+      getMemberStaffGrants(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
     if (!supplier) {
       throw new NotFoundError("Supplier");
     }
 
-    const data = context.isAgencyStaff ? redactStaffFinancials(supplier, context.dbUser.role) : supplier;
+    const data = redactStaffFinancials(supplier, context.dbUser.role, grants);
     return apiSuccess(data);
   } catch (error) {
     return handleApiError(error);

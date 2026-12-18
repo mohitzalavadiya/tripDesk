@@ -1,7 +1,8 @@
 import { requireMemberReadAccess } from "@/lib/api/context";
 import { enforceStaffPermission } from "@/lib/api";
-import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { reportingService } from "@/lib/services/reporting-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { reportFilterSchema } from "@/lib/validation/reporting-schema";
 import { NextRequest,NextResponse } from "next/server";
 
@@ -27,8 +28,11 @@ export async function GET(request: NextRequest) {
       limit: searchParams.get("limit") || undefined,
     });
 
-    const rawReport = await reportingService.getAgencyBIReport(agencyId, parsedFilter);
-    const report = context.isAgencyStaff ? redactStaffFinancials(rawReport, context.dbUser.role) : rawReport;
+    const [rawReport, caps] = await Promise.all([
+      reportingService.getAgencyBIReport(agencyId, parsedFilter),
+      getMemberFinanceCapabilities(context.dbUser.role, agencyId, context.dbUser.id),
+    ]);
+    const report = redactStaffFinancialsGranular(rawReport, caps);
 
     return NextResponse.json({
       success: true,

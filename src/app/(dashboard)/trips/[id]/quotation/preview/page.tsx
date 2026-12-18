@@ -1044,6 +1044,69 @@ function TripQuotationPreviewContent() {
               </div>
             )}
 
+            {/* 12B. PACKAGE OPTIONS COMPARISON (Customer-Safe) */}
+            {quotation.packageOptions && quotation.packageOptions.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Package Options Comparison
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                  {quotation.packageOptions.map((opt) => {
+                    const label =
+                      opt.title ||
+                      (opt.packageType === "DELUXE"
+                        ? "Deluxe Package"
+                        : opt.packageType === "PREMIUM"
+                        ? "Premium Package"
+                        : "Luxury Package");
+                    return (
+                      <div
+                        key={opt.id}
+                        className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 ${
+                          opt.isAccepted
+                            ? "border-emerald-500 bg-emerald-50/40"
+                            : "border-slate-200 bg-slate-50/40"
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                              {opt.packageType}
+                            </span>
+                            {opt.isAccepted && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                                Accepted
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900">{label}</h4>
+                          {opt.description && (
+                            <p className="text-xs text-slate-600 leading-relaxed">{opt.description}</p>
+                          )}
+                          {opt.items && opt.items.length > 0 && (
+                            <ul className="space-y-1 pt-2 border-t border-slate-200/70">
+                              {opt.items.map((item) => (
+                                <li key={item.id} className="text-[11px] text-slate-700 flex items-start gap-1.5">
+                                  <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                  <span>{item.name}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="pt-2.5 border-t border-slate-200 flex items-baseline justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-500">Package Price</span>
+                          <span className="text-base font-black text-slate-900">
+                            {formatCurrency(Number(opt.finalAmount || 0))}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* 13. FINAL QUOTATION AMOUNT (CUSTOMER-FACING TOTAL) */}
             <div className="p-5 sm:p-8 bg-slate-900 text-white rounded-2xl sm:rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left overflow-hidden">
               <div className="min-w-0">

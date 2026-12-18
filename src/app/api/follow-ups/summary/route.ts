@@ -21,7 +21,10 @@ export async function GET(request: NextRequest) {
     const context = await requireReadAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "FOLLOW_UPS", "VIEW");
     const queryParams = validateQueryParams(followUpSummaryQuerySchema, request.nextUrl.searchParams);
-    const summary = await followUpService.getFollowUpSummary(context.agencyId, queryParams);
+    const summary = await followUpService.getFollowUpSummary(context.agencyId, queryParams, {
+      userId: context.dbUser.id,
+      userName: context.dbUser.name || context.dbUser.email || null,
+    });
 
     return apiSuccess(summary);
   } catch (error) {

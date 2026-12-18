@@ -8,6 +8,7 @@ import {
 } from "@/lib/api";
 import { redactStaffFinancials } from "@/lib/auth/permissions";
 import { rateSheetService } from "@/lib/services/rate-sheet-service";
+import { getMemberStaffGrants } from "@/lib/services/staff-permission-service";
 import { rateLookupQuerySchema } from "@/lib/validation/rate-sheet-schema";
 import { NextRequest } from "next/server";
 
@@ -43,15 +44,18 @@ export async function GET(request: NextRequest) {
     }
     const query = validateQueryParams(rateLookupQuerySchema, request.nextUrl.searchParams);
 
-    const result = await rateSheetService.getApplicableHotelRate(
-      context.agencyId,
-      query.inventoryId,
-      query.date,
-      query.roomType,
-      query.mealPlan
-    );
+    const [result, grants] = await Promise.all([
+      rateSheetService.getApplicableHotelRate(
+        context.agencyId,
+        query.inventoryId,
+        query.date,
+        query.roomType,
+        query.mealPlan
+      ),
+      getMemberStaffGrants(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
-    return apiSuccess(redactStaffFinancials(result, context.dbUser.role));
+    return apiSuccess(redactStaffFinancials(result, context.dbUser.role, grants));
   } catch (error) {
     return handleApiError(error);
   }

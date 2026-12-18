@@ -41,8 +41,8 @@ import {
   FollowUpWithRelations,
 } from "@/lib/api-client";
 import { EnquiryPriority, FollowUpStatus, FollowUpType } from "@prisma/client";
-import { STRUCTURED_CONTACT_OUTCOMES } from "@/lib/utils/crm-urgency";
-import { getTodayBoundaries } from "@/lib/utils/timezone";
+import { STRUCTURED_CONTACT_OUTCOMES, stripIdempotencyMarker } from "@/lib/utils/crm-urgency";
+import { getIstDateString, getTodayBoundaries } from "@/lib/utils/timezone";
 import { QuickLogModal } from "@/components/enquiries/quick-log-modal";
 import {
 AlertCircle,
@@ -118,6 +118,15 @@ export default function FollowUpsPage() {
     );
   }
 
+  return <FollowUpsPageContent />;
+}
+
+function FollowUpsPageContent() {
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
+  const canCreateFollowUp = !isAgencyStaff || hasStaffPermission("FOLLOW_UPS", "create");
+  const canUpdateFollowUp = !isAgencyStaff || hasStaffPermission("FOLLOW_UPS", "update");
+  const canLogInteraction = !isAgencyStaff || hasStaffPermission("FOLLOW_UPS", "logInteraction");
+
   // Data States
   const [followUps, setFollowUps] = React.useState<FollowUpWithRelations[]>([]);
   const [summary, setSummary] = React.useState<FollowUpSummaryStats>({
@@ -133,6 +142,7 @@ export default function FollowUpsPage() {
 
   // Scope & Filters
   const [scope, setScope] = React.useState<"overdue" | "today" | "upcoming" | "completed" | "all">("today");
+  const [assigneeScope, setAssigneeScope] = React.useState<"all" | "my">("all");
   const [typeFilter, setTypeFilter] = React.useState<string>("all");
   const [priorityFilter, setPriorityFilter] = React.useState<string>("all");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
@@ -240,12 +250,23 @@ export default function FollowUpsPage() {
       if (!silent) setLoading(true);
       setError(null);
 
+      const resolvedAssignedToUserId =
+        assigneeScope === "all" && assignedUserFilter.startsWith("user:")
+          ? assignedUserFilter.slice(5)
+          : undefined;
+      const resolvedAssignedTo =
+        assigneeScope === "all" && assignedUserFilter.startsWith("name:")
+          ? assignedUserFilter.slice(5)
+          : undefined;
+
       const [summaryRes, followUpsRes] = await Promise.all([
         followUpClient.getSummary({
           type: typeFilter !== "all" ? (typeFilter as FollowUpType) : undefined,
           priority: priorityFilter !== "all" ? (priorityFilter as EnquiryPriority) : undefined,
           search: debouncedSearch || undefined,
-          assignedToUserId: assignedUserFilter !== "all" ? assignedUserFilter : undefined,
+          assigneeScope,
+          assignedToUserId: resolvedAssignedToUserId,
+          assignedTo: resolvedAssignedTo,
           startDate: startDateFilter || undefined,
           endDate: endDateFilter || undefined,
         }),
@@ -255,7 +276,9 @@ export default function FollowUpsPage() {
           type: typeFilter !== "all" ? (typeFilter as FollowUpType) : undefined,
           priority: priorityFilter !== "all" ? (priorityFilter as EnquiryPriority) : undefined,
           search: debouncedSearch || undefined,
-          assignedToUserId: assignedUserFilter !== "all" ? assignedUserFilter : undefined,
+          assigneeScope,
+          assignedToUserId: resolvedAssignedToUserId,
+          assignedTo: resolvedAssignedTo,
           startDate: startDateFilter || undefined,
           endDate: endDateFilter || undefined,
           page,
@@ -282,7 +305,7 @@ export default function FollowUpsPage() {
     } finally {
       setLoading(false);
     }
-  }, [scope, statusFilter, typeFilter, priorityFilter, assignedUserFilter, startDateFilter, endDateFilter, debouncedSearch, page, followUps.length]);
+  }, [scope, assigneeScope, statusFilter, typeFilter, priorityFilter, assignedUserFilter, startDateFilter, endDateFilter, debouncedSearch, page, followUps.length]);
 
     // Fetch authorized assignees on mount
   React.useEffect(() => {
@@ -332,7 +355,7 @@ export default function FollowUpsPage() {
 
   const handleOpenCreateModal = () => {
     const tomorrow = new Date(Date.now() + 86400000);
-    setCreateDate(tomorrow.toISOString().split("T")[0]);
+    setCreateDate(getIstDateString(tomorrow));
     setCreateTime("10:00");
     setCreateNotes("");
     setCreateType(FollowUpType.CALL);
@@ -354,7 +377,7 @@ export default function FollowUpsPage() {
 
     try {
       setSavingAction(true);
-      const scheduledDateTime = new Date(`${createDate}T${createTime || "10:00"}:00`);
+      const scheduledDateTime = new Date(`${createDate}T${createTime || "10:00"}:00+05:30`);
 
       const res = await followUpClient.createFollowUp({
         enquiryId: selectedEnquiryId,
@@ -382,7 +405,7 @@ export default function FollowUpsPage() {
     setCompleteNotes("");
     setScheduleNext(false);
     const nextWeek = new Date(Date.now() + 86400000 * 3);
-    setNextDate(nextWeek.toISOString().split("T")[0]);
+    setNextDate(getIstDateString(nextWeek));
     setNextTime("10:00");
     setNextType(FollowUpType.CALL);
     setNextPriority(EnquiryPriority.MEDIUM);
@@ -401,7 +424,7 @@ export default function FollowUpsPage() {
         nextPayload = {
           type: nextType,
           priority: nextPriority,
-          scheduledAt: new Date(`${nextDate}T${nextTime || "10:00"}:00`),
+          scheduledAt: new Date(`${nextDate}T${nextTime || "10:00"}:00+05:30`),
           notes: nextNotes.trim() || undefined,
         };
       }
@@ -432,10 +455,16 @@ export default function FollowUpsPage() {
   const handleOpenReschedule = (fu: FollowUpWithRelations) => {
     setActiveFollowUp(fu);
     const existingDate = new Date(fu.scheduledAt);
-    setRescheduleDate(existingDate.toISOString().split("T")[0]);
-    setRescheduleTime(
-      `${String(existingDate.getHours()).padStart(2, "0")}:${String(existingDate.getMinutes()).padStart(2, "0")}`
-    );
+    setRescheduleDate(getIstDateString(existingDate));
+    const istTimeParts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(existingDate);
+    const istH = istTimeParts.find((p) => p.type === "hour")?.value || "10";
+    const istM = istTimeParts.find((p) => p.type === "minute")?.value || "00";
+    setRescheduleTime(`${istH === "24" ? "00" : istH}:${istM}`);
     setRescheduleNotes("");
     setRescheduleModalOpen(true);
   };
@@ -450,7 +479,7 @@ export default function FollowUpsPage() {
 
     try {
       setSavingAction(true);
-      const scheduledDateTime = new Date(`${rescheduleDate}T${rescheduleTime || "10:00"}:00`);
+      const scheduledDateTime = new Date(`${rescheduleDate}T${rescheduleTime || "10:00"}:00+05:30`);
 
       const res = await followUpClient.rescheduleFollowUp(activeFollowUp.id, {
         scheduledAt: scheduledDateTime,
@@ -571,6 +600,7 @@ export default function FollowUpsPage() {
 
   const hasActiveFilters = Boolean(
     search.trim() ||
+    assigneeScope !== "all" ||
     typeFilter !== "all" ||
     priorityFilter !== "all" ||
     statusFilter !== "all" ||
@@ -583,6 +613,7 @@ export default function FollowUpsPage() {
 
   const handleResetFilters = () => {
     setScope("today");
+    setAssigneeScope("all");
     setStatusFilter("all");
     setTypeFilter("all");
     setPriorityFilter("all");
@@ -609,11 +640,15 @@ export default function FollowUpsPage() {
           title="CRM Follow-ups & Callbacks"
           description="Streamline customer touchpoints, track callbacks, log interaction outcomes, and prevent lost leads."
           breadcrumbs={[{ label: "CRM" }, { label: "Follow-ups" }]}
-          primaryAction={{
-            label: "Schedule Follow-up",
-            icon: Plus,
-            onClick: handleOpenCreateModal,
-          }}
+          primaryAction={
+            canCreateFollowUp
+              ? {
+                  label: "Schedule Follow-up",
+                  icon: Plus,
+                  onClick: handleOpenCreateModal,
+                }
+              : undefined
+          }
         />
 
         <div className="space-y-6 max-w-7xl mx-auto w-full">
@@ -828,50 +863,102 @@ export default function FollowUpsPage() {
               </SelectContent>
             </Select>
 
+            {/* Ownership Scope: All vs My Follow-ups */}
+            <div className="flex items-center bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 col-span-2 sm:col-span-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAssigneeScope("all");
+                  setPage(1);
+                }}
+                className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  assigneeScope === "all"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                All Team
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAssigneeScope("my");
+                  setAssignedUserFilter("all");
+                  setPage(1);
+                }}
+                className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  assigneeScope === "my"
+                    ? "bg-indigo-600 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-indigo-700"
+                }`}
+              >
+                My Follow-ups
+              </button>
+            </div>
+
             {/* Assigned Consultant Filter */}
             <Select
-              value={assignedUserFilter}
+              value={assigneeScope === "my" ? "all" : assignedUserFilter}
+              disabled={assigneeScope === "my"}
               onValueChange={(val) => {
                 setAssignedUserFilter(val || "all");
                 setPage(1);
               }}
             >
 
-              <SelectTrigger className="h-9.5 w-full sm:w-36 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none">
-                <SelectValue placeholder="All Consultants" />
+              <SelectTrigger className="h-9.5 w-full sm:w-40 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none disabled:opacity-50">
+                <SelectValue placeholder="All Consultants">
+                  {(val: string | null) => {
+                    if (!val || val === "all") return "All Consultants";
+                    if (val.startsWith("user:")) {
+                      const uid = val.slice(5);
+                      const match = assignees.find((a) => a.id === uid);
+                      return match ? (match.name || match.email || uid) : "Consultant";
+                    }
+                    if (val.startsWith("name:")) {
+                      return val.slice(5);
+                    }
+                    return val;
+                  }}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
                 <SelectItem value="all">All Consultants</SelectItem>
-                {assignees.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name || a.email}
-                  </SelectItem>
-                ))}
+                {assignees.map((a) => {
+                  const key = a.id ? `user:${a.id}` : `name:${a.name}`;
+                  return (
+                    <SelectItem key={key} value={key}>
+                      {a.name || a.email}{!a.isUser ? " (Historical)" : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
 
-            {/* Date Range Preset Filter */}
+            {/* Date Range Preset Filter (Asia/Kolkata IST) */}
             <Select
               value={datePreset}
               onValueChange={(val) => {
                 setDatePreset(val || "all");
-                const today = new Date();
+                const { dateStr: todayIstStr, start: istTodayStart } = getTodayBoundaries("Asia/Kolkata");
                 if (val === "today") {
-                  const todayStr = today.toISOString().split("T")[0];
-                  setStartDateFilter(todayStr);
-                  setEndDateFilter(todayStr);
+                  setStartDateFilter(todayIstStr);
+                  setEndDateFilter(todayIstStr);
                 } else if (val === "this_week") {
-                  const startOfWeek = new Date(today);
-                  startOfWeek.setDate(today.getDate() - today.getDay());
-                  const endOfWeek = new Date(today);
-                  endOfWeek.setDate(today.getDate() + (6 - today.getDay()));
-                  setStartDateFilter(startOfWeek.toISOString().split("T")[0]);
-                  setEndDateFilter(endOfWeek.toISOString().split("T")[0]);
+                  const [y, m, d] = todayIstStr.split("-").map(Number);
+                  const istRef = new Date(Date.UTC(y, m - 1, d));
+                  const dow = istRef.getUTCDay();
+                  const startWeek = new Date(Date.UTC(y, m - 1, d - dow));
+                  const endWeek = new Date(Date.UTC(y, m - 1, d + (6 - dow)));
+                  setStartDateFilter(startWeek.toISOString().split("T")[0]);
+                  setEndDateFilter(endWeek.toISOString().split("T")[0]);
                 } else if (val === "this_month") {
-                  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-                  const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-                  setStartDateFilter(startOfMonth.toISOString().split("T")[0]);
-                  setEndDateFilter(endOfMonth.toISOString().split("T")[0]);
+                  const [y, m] = todayIstStr.split("-").map(Number);
+                  const startMonth = new Date(Date.UTC(y, m - 1, 1));
+                  const endMonth = new Date(Date.UTC(y, m, 0));
+                  void istTodayStart;
+                  setStartDateFilter(startMonth.toISOString().split("T")[0]);
+                  setEndDateFilter(endMonth.toISOString().split("T")[0]);
                 } else {
                   setStartDateFilter("");
                   setEndDateFilter("");
@@ -960,14 +1047,190 @@ export default function FollowUpsPage() {
                     Reset Filters
                   </Button>
                 )}
+              {canCreateFollowUp && (
                 <Button onClick={handleOpenCreateModal} size="sm" className="bg-indigo-600 text-white gap-2">
                   <Plus className="h-4 w-4" />
                   Schedule New Follow-up
                 </Button>
-              </div>
+              )}
             </div>
-          ) : (
-            <div className="overflow-x-auto max-h-[calc(100vh-420px)] min-h-[300px] overflow-y-auto custom-scrollbar overscroll-contain">
+          </div>
+        ) : (
+          <>
+            {/* Mobile Compact Card List (md:hidden) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {followUps.map((fu) => {
+                const urgency = checkUrgency(fu);
+                const cleanNotes = stripIdempotencyMarker(fu.notes);
+                const consultantLabel = fu.enquiry?.assignedToUser?.name || fu.enquiry?.assignedTo;
+
+                return (
+                  <div
+                    key={fu.id}
+                    className={`p-3.5 space-y-2.5 ${
+                      urgency.isOverdue
+                        ? "bg-rose-50/30 border-l-4 border-l-rose-400"
+                        : urgency.isToday
+                        ? "bg-amber-50/30 border-l-4 border-l-amber-400"
+                        : "bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        {fu.enquiry?.customer?.id ? (
+                          <Link
+                            href={`/customers/${fu.enquiry.customer.id}`}
+                            className="font-bold text-sm text-slate-900 hover:text-indigo-600 truncate block"
+                          >
+                            {fu.enquiry.customer.name || "Anonymous Customer"}
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-sm text-slate-900 block truncate">
+                            {fu.enquiry?.customer?.name || "Anonymous Customer"}
+                          </span>
+                        )}
+                        {fu.enquiry?.id && (
+                          <Link
+                            href={`/enquiries/${fu.enquiry.id}`}
+                            className="text-xs text-indigo-600 font-medium block truncate mt-0.5"
+                          >
+                            {fu.enquiry.enquiryNumber} • {fu.enquiry.destination}
+                          </Link>
+                        )}
+                      </div>
+                      <div className="shrink-0">
+                        {fu.status === "COMPLETED" ? (
+                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 gap-1 text-[10px]">
+                            <Check className="h-3 w-3" /> Done
+                          </Badge>
+                        ) : fu.status === "CANCELLED" ? (
+                          <Badge className="bg-slate-100 text-slate-600 border-slate-200 text-[10px]">Cancelled</Badge>
+                        ) : urgency.isOverdue ? (
+                          <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[10px] font-bold">
+                            {urgency.overdueLabel || "Overdue"}
+                          </Badge>
+                        ) : urgency.isToday ? (
+                          <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-bold">
+                            Due Today
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">Pending</Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                        <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
+                        {new Date(fu.scheduledAt).toLocaleDateString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          day: "numeric",
+                          month: "short",
+                        })}{" "}
+                        •{" "}
+                        {new Date(fu.scheduledAt).toLocaleTimeString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <span className="inline-flex items-center gap-1 capitalize text-slate-600">
+                        {getTypeIcon(fu.type)}
+                        {fu.type.toLowerCase()}
+                      </span>
+                      {getPriorityBadge(fu.priority)}
+                      {consultantLabel && (
+                        <span className="text-[11px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-medium">
+                          {consultantLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    {fu.enquiry?.customer?.phone && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <a
+                          href={`tel:${fu.enquiry.customer.phone}`}
+                          className="text-slate-600 hover:text-indigo-600 flex items-center gap-1 font-mono"
+                        >
+                          <PhoneCall className="h-3 w-3 text-slate-400" />
+                          {fu.enquiry.customer.phone}
+                        </a>
+                        <a
+                          href={`https://wa.me/${fu.enquiry.customer.phone.replace(/[^0-9]/g, "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-medium"
+                        >
+                          <MessageSquare className="h-3 w-3 text-emerald-600" />
+                          WhatsApp
+                        </a>
+                      </div>
+                    )}
+
+                    {(cleanNotes || fu.outcome) && (
+                      <div className="text-xs text-slate-600 space-y-1 bg-slate-50/70 rounded-lg p-2 border border-slate-100">
+                        {cleanNotes && <p className="line-clamp-2">{cleanNotes}</p>}
+                        {fu.outcome && (
+                          <div className="text-[11px] text-emerald-700 font-medium">
+                            Outcome: {fu.outcome}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {fu.status === "PENDING" && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {canLogInteraction && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isReadOnly || loadingQuickLogId === fu.id}
+                            onClick={() => handleOpenQuickLog(fu)}
+                            className="h-9 px-3 text-xs text-teal-700 bg-teal-50 border-teal-200 hover:bg-teal-100 font-semibold gap-1 flex-1 min-w-[110px]"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            <span>Quick Log</span>
+                          </Button>
+                        )}
+                        {canUpdateFollowUp && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() => handleOpenComplete(fu)}
+                              disabled={isReadOnly}
+                              className="h-9 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium gap-1 flex-1 min-w-[100px]"
+                            >
+                              <Check className="h-3.5 w-3.5" /> Complete
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenReschedule(fu)}
+                              disabled={isReadOnly}
+                              className="h-9 px-3 text-xs text-slate-700 border-slate-200"
+                            >
+                              Reschedule
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleOpenCancel(fu)}
+                              disabled={isReadOnly}
+                              title="Cancel Task"
+                              className="h-9 w-9 text-slate-400 hover:text-rose-600 border border-slate-200"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto max-h-[calc(100vh-420px)] min-h-[300px] overflow-y-auto custom-scrollbar overscroll-contain">
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm shadow-2xs">
                   <TableRow className="border-slate-200">
@@ -995,6 +1258,7 @@ export default function FollowUpsPage() {
                           <div className="flex flex-col">
                             <span className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
                               {new Date(fu.scheduledAt).toLocaleDateString("en-IN", {
+                                timeZone: "Asia/Kolkata",
                                 day: "numeric",
                                 month: "short",
                                 year: "numeric",
@@ -1003,6 +1267,7 @@ export default function FollowUpsPage() {
                             <span className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                               <Clock className="h-3 w-3 text-slate-400" />
                               {new Date(fu.scheduledAt).toLocaleTimeString("en-IN", {
+                                timeZone: "Asia/Kolkata",
                                 hour: "2-digit",
                                 minute: "2-digit",
                               })}
@@ -1116,15 +1381,15 @@ export default function FollowUpsPage() {
 
                         <TableCell className="align-top py-3.5">
                           <div className="text-xs text-slate-700 max-w-md">
-                            {fu.notes && (
-                              <p className="line-clamp-2 text-slate-600">{fu.notes}</p>
+                            {stripIdempotencyMarker(fu.notes) && (
+                              <p className="line-clamp-2 text-slate-600">{stripIdempotencyMarker(fu.notes)}</p>
                             )}
                             {fu.outcome && (
                               <div className="mt-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 w-fit">
                                 <strong>Outcome:</strong> {fu.outcome}
                               </div>
                             )}
-                            {!fu.notes && !fu.outcome && (
+                            {!stripIdempotencyMarker(fu.notes) && !fu.outcome && (
                               <span className="text-slate-400 italic text-[11px]">No notes recorded</span>
                             )}
                           </div>
@@ -1146,49 +1411,58 @@ export default function FollowUpsPage() {
                         <TableCell className="align-top py-3.5 text-right">
                           {fu.status === "PENDING" ? (
                             <div className="flex items-center justify-end gap-1.5">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={isReadOnly || loadingQuickLogId === fu.id}
-                                onClick={() => handleOpenQuickLog(fu)}
-                                className="h-7 px-2 text-xs text-teal-700 bg-teal-50 border-teal-200 hover:bg-teal-100 hover:border-teal-300 font-semibold gap-1 cursor-pointer"
-                                title="Quick Log customer interaction and update follow-up"
-                              >
-                                {loadingQuickLogId === fu.id ? (
-                                  <Loader2 className="h-3 w-3 animate-spin text-teal-600" />
-                                ) : (
-                                  <Phone className="h-3 w-3 text-teal-600" />
-                                )}
-                                <span>Quick Log</span>
-                              </Button>
+                              {canLogInteraction && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isReadOnly || loadingQuickLogId === fu.id}
+                                  onClick={() => handleOpenQuickLog(fu)}
+                                  className="h-8 px-2.5 text-xs text-teal-700 bg-teal-50 border-teal-200 hover:bg-teal-100 hover:border-teal-300 font-semibold gap-1 cursor-pointer"
+                                  title="Quick Log customer interaction and update follow-up"
+                                >
+                                  {loadingQuickLogId === fu.id ? (
+                                    <Loader2 className="h-3 w-3 animate-spin text-teal-600" />
+                                  ) : (
+                                    <Phone className="h-3 w-3 text-teal-600" />
+                                  )}
+                                  <span>Quick Log</span>
+                                </Button>
+                              )}
 
-                              <Button
-                                size="sm"
-                                onClick={() => handleOpenComplete(fu)}
-                                className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-sm font-medium"
-                              >
-                                <Check className="h-3 w-3" />
-                                Complete
-                              </Button>
+                              {canUpdateFollowUp && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => handleOpenComplete(fu)}
+                                    disabled={isReadOnly}
+                                    className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-sm font-medium"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    Complete
+                                  </Button>
 
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleOpenReschedule(fu)}
-                                className="h-7 px-2 text-xs text-slate-700 border-slate-200 hover:bg-slate-50"
-                              >
-                                Reschedule
-                              </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleOpenReschedule(fu)}
+                                    disabled={isReadOnly}
+                                    className="h-8 px-2.5 text-xs text-slate-700 border-slate-200 hover:bg-slate-50"
+                                  >
+                                    Reschedule
+                                  </Button>
 
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleOpenCancel(fu)}
-                                title="Cancel Task"
-                                className="h-7 w-7 text-slate-400 hover:text-rose-600"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => handleOpenCancel(fu)}
+                                    disabled={isReadOnly}
+                                    title="Cancel Task"
+                                    className="h-8 w-8 text-slate-400 hover:text-rose-600"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
                             </div>
                           ) : (
                             <span className="text-[11px] text-slate-400 italic">
@@ -1204,6 +1478,7 @@ export default function FollowUpsPage() {
                 </TableBody>
               </Table>
             </div>
+          </>
           )}
 
           {/* PAGINATION */}
@@ -1330,7 +1605,7 @@ export default function FollowUpsPage() {
 
                 {scheduleNext && (
                   <div className="mt-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-3">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="text-[11px] font-semibold text-slate-700 block mb-1">Next Type</label>
                         <Select value={nextType} onValueChange={(val: any) => setNextType(val)}>
@@ -1378,7 +1653,7 @@ export default function FollowUpsPage() {
                               onClick={() => {
                                 const target = new Date();
                                 target.setDate(target.getDate() + preset.offset);
-                                setNextDate(target.toISOString().split("T")[0]);
+                                setNextDate(getIstDateString(target));
                               }}
                               className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 cursor-pointer shadow-2xs"
                             >
@@ -1388,7 +1663,7 @@ export default function FollowUpsPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="text-[11px] font-semibold text-slate-700 block mb-1">Date</label>
                         <Input
@@ -1468,7 +1743,7 @@ export default function FollowUpsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-slate-700 block mb-1">New Date</label>
                   <Input
@@ -1638,7 +1913,7 @@ export default function FollowUpsPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">Interaction Type</label>
                 <Select value={createType} onValueChange={(val: any) => setCreateType(val)}>
@@ -1671,7 +1946,7 @@ export default function FollowUpsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">Scheduled Date</label>
                 <Input

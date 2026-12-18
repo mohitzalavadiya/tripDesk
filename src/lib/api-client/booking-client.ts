@@ -78,6 +78,9 @@ export type BookingWithRelations = Booking & {
       numberOfParticipants?: number | null;
       type?: string | null;
     }>;
+    publicShareLinks?: Array<{
+      tokenHash: string;
+    }>;
   };
   quotation?: {
     id: string;
@@ -85,6 +88,12 @@ export type BookingWithRelations = Booking & {
     version: number;
     title?: string | null;
     finalAmount: number;
+    status: string;
+  } | null;
+  enquiry?: {
+    id: string;
+    enquiryNumber: string;
+    title?: string | null;
     status: string;
   } | null;
   payments: Payment[];

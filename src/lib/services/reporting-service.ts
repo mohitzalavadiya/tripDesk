@@ -1,3 +1,4 @@
+import { ForbiddenError } from "@/lib/api/errors";
 import { formatCurrency } from "@/lib/costing-engine";
 import prisma from "@/lib/prisma";
 import { entitlementService } from "@/lib/services/entitlement-service";
@@ -187,6 +188,7 @@ export class ReportingService {
     const bookings = await prisma.booking.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         createdAt: { gte: startDate, lte: endDate },
       },
       include: {
@@ -198,6 +200,14 @@ export class ReportingService {
             tripHotels: { include: { hotel: { select: { city: true } } } },
           },
         },
+        supplierPayables: {
+          where: { archivedAt: null, status: { not: SupplierPayableStatus.CANCELLED } },
+          select: { id: true, actualAmount: true, plannedAmount: true },
+        },
+        expenses: {
+          where: { archivedAt: null },
+          select: { id: true, amount: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -206,6 +216,7 @@ export class ReportingService {
     const allReceivableBookings = await prisma.booking.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         status: { in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
         balanceAmount: { gt: 0 },
       },
@@ -221,6 +232,7 @@ export class ReportingService {
     const payments = await prisma.payment.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         paymentDate: { gte: startDate, lte: endDate },
       },
       select: {
@@ -236,6 +248,7 @@ export class ReportingService {
     const enquiries = await prisma.enquiry.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         createdAt: { gte: startDate, lte: endDate },
       },
       select: {
@@ -251,12 +264,19 @@ export class ReportingService {
     const trips = await prisma.trip.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         createdAt: { gte: startDate, lte: endDate },
       },
       include: {
         tripHotels: { include: { hotel: { select: { city: true } } } },
-        bookings: { select: { id: true, totalAmount: true, status: true } },
-        supplierPayables: { select: { actualAmount: true, plannedAmount: true } },
+        bookings: {
+          where: { archivedAt: null },
+          select: { id: true, totalAmount: true, status: true },
+        },
+        supplierPayables: {
+          where: { archivedAt: null },
+          select: { actualAmount: true, plannedAmount: true },
+        },
       },
     });
 
@@ -264,6 +284,7 @@ export class ReportingService {
     const payables = await prisma.supplierPayable.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         createdAt: { gte: startDate, lte: endDate },
       },
       include: {
@@ -277,6 +298,7 @@ export class ReportingService {
     const expenses = await prisma.operationalExpense.findMany({
       where: {
         agencyId,
+        archivedAt: null,
         expenseDate: { gte: startDate, lte: endDate },
       },
       select: { amount: true },
@@ -284,11 +306,11 @@ export class ReportingService {
 
     // 9. Query Customers for Retention Metrics
     const allCustomers = await prisma.customer.findMany({
-      where: { agencyId },
+      where: { agencyId, archivedAt: null },
       include: {
         trips: { select: { id: true } },
         bookings: {
-          where: { status: { not: BookingStatus.CANCELLED } },
+          where: { status: { notIn: [BookingStatus.CANCELLED, BookingStatus.DRAFT] }, archivedAt: null },
           select: { totalAmount: true },
         },
       },
@@ -334,7 +356,9 @@ export class ReportingService {
     const cancelledTrips = trips.filter((t) => t.status === TripStatus.CANCELLED).length;
 
     // Bookings KPIs
-    const confirmedBookingsList = bookings.filter((b) => b.status !== BookingStatus.CANCELLED);
+    const confirmedBookingsList = bookings.filter(
+      (b) => b.status !== BookingStatus.CANCELLED && b.status !== BookingStatus.DRAFT
+    );
     const confirmedBookings = confirmedBookingsList.length;
     const cancelledBookings = bookings.filter((b) => b.status === BookingStatus.CANCELLED).length;
 
@@ -519,6 +543,65 @@ export class ReportingService {
     const diffDays = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
     const points: RevenueTimeSeriesPoint[] = [];
 
+    type BucketPayable = {
+      id?: string | null;
+      status?: string | null;
+      archivedAt?: Date | string | null;
+      actualAmount?: number | string | { toString(): string } | null;
+      plannedAmount?: number | string | { toString(): string } | null;
+    };
+    type BucketExpense = {
+      id?: string | null;
+      archivedAt?: Date | string | null;
+      amount?: number | string | { toString(): string } | null;
+    };
+    type BucketBooking = {
+      totalAmount?: number | string | { toString(): string } | null;
+      supplierPayables?: BucketPayable[];
+      expenses?: BucketExpense[];
+    };
+    type BucketPayment = {
+      amount?: number | string | { toString(): string } | null;
+      refundedAmount?: number | string | { toString(): string } | null;
+    };
+
+    const computeBucketMetrics = (bucketBookings: BucketBooking[], bucketPayments: BucketPayment[]) => {
+      const bookingValue = bucketBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
+      const collectedAmount = bucketPayments.reduce(
+        (sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0),
+        0
+      );
+      const grossProfit = bucketBookings.reduce((sum, b) => {
+        const bRevenue = Number(b.totalAmount || 0);
+        const seenPayableIds = new Set<string>();
+        const bPayableCost = (b.supplierPayables || []).reduce((pSum: number, p: BucketPayable) => {
+          if (p?.status === SupplierPayableStatus.CANCELLED || p?.archivedAt) return pSum;
+          if (p?.id) {
+            if (seenPayableIds.has(p.id)) return pSum;
+            seenPayableIds.add(p.id);
+          }
+          return pSum + (Number(p.actualAmount) || Number(p.plannedAmount) || 0);
+        }, 0);
+        const seenExpenseIds = new Set<string>();
+        const bExpenseCost = (b.expenses || []).reduce((eSum: number, e: BucketExpense) => {
+          if (e?.archivedAt) return eSum;
+          if (e?.id) {
+            if (seenExpenseIds.has(e.id)) return eSum;
+            seenExpenseIds.add(e.id);
+          }
+          return eSum + Number(e.amount || 0);
+        }, 0);
+        return sum + (bRevenue - bPayableCost - bExpenseCost);
+      }, 0);
+
+      return {
+        bookingValue,
+        collectedAmount,
+        grossProfit: Math.round(grossProfit * 100) / 100,
+        bookingsCount: bucketBookings.length,
+      };
+    };
+
     if (diffDays <= 14) {
       // Daily intervals
       for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
@@ -532,20 +615,10 @@ export class ReportingService {
           (p) => p.status === PaymentStatus.COMPLETED && p.paymentDate.toISOString().slice(0, 10) === dateKey
         );
 
-        const bookingValue = dayBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
-        const collectedAmount = dayPayments.reduce(
-          (sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0),
-          0
-        );
-        const grossProfit = Math.round(bookingValue * 0.2); // Est 20% margin daily
-
         points.push({
           label,
           dateKey,
-          bookingValue,
-          collectedAmount,
-          grossProfit,
-          bookingsCount: dayBookings.length,
+          ...computeBucketMetrics(dayBookings, dayPayments),
         });
       }
     } else if (diffDays <= 95) {
@@ -573,20 +646,10 @@ export class ReportingService {
           return pDate >= weekStart && pDate <= weekEnd;
         });
 
-        const bookingValue = weekBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
-        const collectedAmount = weekPayments.reduce(
-          (sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0),
-          0
-        );
-        const grossProfit = Math.round(bookingValue * 0.2);
-
         points.push({
           label,
           dateKey,
-          bookingValue,
-          collectedAmount,
-          grossProfit,
-          bookingsCount: weekBookings.length,
+          ...computeBucketMetrics(weekBookings, weekPayments),
         });
 
         current.setDate(current.getDate() + 7);
@@ -616,20 +679,10 @@ export class ReportingService {
           return pDate >= mStart && pDate <= mEnd;
         });
 
-        const bookingValue = mBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
-        const collectedAmount = mPayments.reduce(
-          (sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0),
-          0
-        );
-        const grossProfit = Math.round(bookingValue * 0.2);
-
         points.push({
           label,
           dateKey: monthKey,
-          bookingValue,
-          collectedAmount,
-          grossProfit,
-          bookingsCount: mBookings.length,
+          ...computeBucketMetrics(mBookings, mPayments),
         });
       }
     }
@@ -743,8 +796,16 @@ export class ReportingService {
   async generateReportsCSV(
     agencyId: string,
     filter: ReportFilterInput,
-    reportType: ReportType = "OVERVIEW"
+    reportType: ReportType = "OVERVIEW",
+    options?: { redactFinancials?: boolean; redactPayables?: boolean }
   ): Promise<{ csv: string; filename: string }> {
+    const redactFinancials = Boolean(options?.redactFinancials);
+    const redactPayables =
+      options?.redactPayables !== undefined ? Boolean(options.redactPayables) : redactFinancials;
+    if (redactPayables && reportType === "PAYABLES") {
+      throw new ForbiddenError("Payables report export requires Supplier Payables & Disbursements permission.");
+    }
+
     const data = await this.getAgencyBIReport(agencyId, filter);
     const dateStamp = new Date().toISOString().slice(0, 10);
     const sanitize = (val: any) => {
@@ -801,17 +862,30 @@ export class ReportingService {
       }
 
       case "DESTINATIONS": {
-        lines.push(["Destination", "Trips", "Bookings", "Gross Revenue", "Gross Profit", "Avg Booking Value", "Margin %"].map(sanitize).join(","));
-        for (const d of data.destinations) {
-          lines.push([
-            d.destination,
-            d.tripsCount,
-            d.bookingsCount,
-            d.revenue.toFixed(2),
-            d.grossProfit.toFixed(2),
-            d.averageBookingValue.toFixed(2),
-            `${d.marginPercent}%`,
-          ].map(sanitize).join(","));
+        if (redactFinancials) {
+          lines.push(["Destination", "Trips", "Bookings", "Gross Revenue", "Avg Booking Value"].map(sanitize).join(","));
+          for (const d of data.destinations) {
+            lines.push([
+              d.destination,
+              d.tripsCount,
+              d.bookingsCount,
+              d.revenue.toFixed(2),
+              d.averageBookingValue.toFixed(2),
+            ].map(sanitize).join(","));
+          }
+        } else {
+          lines.push(["Destination", "Trips", "Bookings", "Gross Revenue", "Gross Profit", "Avg Booking Value", "Margin %"].map(sanitize).join(","));
+          for (const d of data.destinations) {
+            lines.push([
+              d.destination,
+              d.tripsCount,
+              d.bookingsCount,
+              d.revenue.toFixed(2),
+              d.grossProfit.toFixed(2),
+              d.averageBookingValue.toFixed(2),
+              `${d.marginPercent}%`,
+            ].map(sanitize).join(","));
+          }
         }
         break;
       }
@@ -825,12 +899,16 @@ export class ReportingService {
         lines.push(["Gross Booking Value", formatCurrency(data.kpis.grossBookingValue)].map(sanitize).join(","));
         lines.push(["Collections Received", formatCurrency(data.kpis.amountCollected)].map(sanitize).join(","));
         lines.push(["Outstanding Receivables", formatCurrency(data.kpis.outstandingReceivables)].map(sanitize).join(","));
-        lines.push(["Supplier Payables", formatCurrency(data.kpis.supplierPayables)].map(sanitize).join(","));
-        lines.push(["Supplier Paid", formatCurrency(data.kpis.supplierPaid)].map(sanitize).join(","));
-        lines.push(["Supplier Outstanding", formatCurrency(data.kpis.supplierOutstanding)].map(sanitize).join(","));
-        lines.push(["Operational Expenses", formatCurrency(data.kpis.operationalExpenses)].map(sanitize).join(","));
-        lines.push(["Gross Profit", formatCurrency(data.kpis.grossProfit)].map(sanitize).join(","));
-        lines.push(["Gross Margin %", `${data.kpis.grossMarginPercent}%`].map(sanitize).join(","));
+        if (!redactPayables) {
+          lines.push(["Supplier Payables", formatCurrency(data.kpis.supplierPayables)].map(sanitize).join(","));
+          lines.push(["Supplier Paid", formatCurrency(data.kpis.supplierPaid)].map(sanitize).join(","));
+          lines.push(["Supplier Outstanding", formatCurrency(data.kpis.supplierOutstanding)].map(sanitize).join(","));
+        }
+        if (!redactFinancials) {
+          lines.push(["Operational Expenses", formatCurrency(data.kpis.operationalExpenses)].map(sanitize).join(","));
+          lines.push(["Gross Profit", formatCurrency(data.kpis.grossProfit)].map(sanitize).join(","));
+          lines.push(["Gross Margin %", `${data.kpis.grossMarginPercent}%`].map(sanitize).join(","));
+        }
         lines.push(["Total Enquiries", data.kpis.totalEnquiries].map(sanitize).join(","));
         lines.push(["Won Enquiries", data.kpis.wonEnquiries].map(sanitize).join(","));
         lines.push(["Conversion Rate", `${data.kpis.enquiryConversionRate}%`].map(sanitize).join(","));
@@ -838,9 +916,16 @@ export class ReportingService {
         lines.push(["Average Booking Value", formatCurrency(data.kpis.averageBookingValue)].map(sanitize).join(","));
         lines.push("");
         lines.push(`"DESTINATION PERFORMANCE"`);
-        lines.push(["Destination", "Trips", "Bookings", "Revenue", "Gross Profit", "Margin %"].map(sanitize).join(","));
-        for (const d of data.destinations) {
-          lines.push([d.destination, d.tripsCount, d.bookingsCount, d.revenue.toFixed(2), d.grossProfit.toFixed(2), `${d.marginPercent}%`].map(sanitize).join(","));
+        if (redactFinancials) {
+          lines.push(["Destination", "Trips", "Bookings", "Revenue"].map(sanitize).join(","));
+          for (const d of data.destinations) {
+            lines.push([d.destination, d.tripsCount, d.bookingsCount, d.revenue.toFixed(2)].map(sanitize).join(","));
+          }
+        } else {
+          lines.push(["Destination", "Trips", "Bookings", "Revenue", "Gross Profit", "Margin %"].map(sanitize).join(","));
+          for (const d of data.destinations) {
+            lines.push([d.destination, d.tripsCount, d.bookingsCount, d.revenue.toFixed(2), d.grossProfit.toFixed(2), `${d.marginPercent}%`].map(sanitize).join(","));
+          }
         }
         break;
       }
@@ -853,8 +938,12 @@ export class ReportingService {
   // ─── PDF EXPORT GENERATOR ───────────────────────────────────────────────
   async generateReportsPDF(
     agencyId: string,
-    filter: ReportFilterInput
+    filter: ReportFilterInput,
+    options?: { redactFinancials?: boolean; redactPayables?: boolean }
   ): Promise<{ buffer: Buffer; filename: string }> {
+    const redactFinancials = Boolean(options?.redactFinancials);
+    const redactPayables =
+      options?.redactPayables !== undefined ? Boolean(options.redactPayables) : redactFinancials;
     const data = await this.getAgencyBIReport(agencyId, filter);
     const dateStamp = new Date().toISOString().slice(0, 10);
     const filename = `yourtraveldesk-executive-report-${dateStamp}.pdf`;
@@ -883,14 +972,18 @@ export class ReportingService {
         doc.fontSize(14).fillColor("#0F172A").text("1. Executive Financial & Operational KPIs", { bold: true } as any);
         doc.moveDown(0.5);
 
-        const kpiRows = [
+        const kpiRows: string[][] = [
           ["Gross Booking Value (GBV)", formatCurrency(data.kpis.grossBookingValue), "Total Enquiries", `${data.kpis.totalEnquiries}`],
           ["Amount Collected", formatCurrency(data.kpis.amountCollected), "Won Enquiries", `${data.kpis.wonEnquiries}`],
           ["Outstanding Receivables", formatCurrency(data.kpis.outstandingReceivables), "Enquiry Conversion Rate", `${data.kpis.enquiryConversionRate}%`],
-          ["Supplier Payables", formatCurrency(data.kpis.supplierPayables), "Confirmed Bookings", `${data.kpis.confirmedBookings}`],
-          ["Supplier Outstanding", formatCurrency(data.kpis.supplierOutstanding), "Average Booking Value", formatCurrency(data.kpis.averageBookingValue)],
-          ["Gross Profit", formatCurrency(data.kpis.grossProfit), "Gross Margin %", `${data.kpis.grossMarginPercent}%`],
+          ["Confirmed Bookings", `${data.kpis.confirmedBookings}`, "Average Booking Value", formatCurrency(data.kpis.averageBookingValue)],
         ];
+        if (!redactPayables) {
+          kpiRows.push(["Supplier Payables", formatCurrency(data.kpis.supplierPayables), "Supplier Outstanding", formatCurrency(data.kpis.supplierOutstanding)]);
+        }
+        if (!redactFinancials) {
+          kpiRows.push(["Gross Profit", formatCurrency(data.kpis.grossProfit), "Gross Margin %", `${data.kpis.grossMarginPercent}%`]);
+        }
 
         doc.fontSize(9).fillColor("#334155");
         for (const row of kpiRows) {
@@ -916,8 +1009,10 @@ export class ReportingService {
         doc.text("Trips", 180, startY + 5, { width: 50 });
         doc.text("Bookings", 235, startY + 5, { width: 55 });
         doc.text("Gross Revenue", 295, startY + 5, { width: 85 });
-        doc.text("Gross Profit", 385, startY + 5, { width: 85 });
-        doc.text("Margin", 475, startY + 5, { width: 75 });
+        if (!redactFinancials) {
+          doc.text("Gross Profit", 385, startY + 5, { width: 85 });
+          doc.text("Margin", 475, startY + 5, { width: 75 });
+        }
         doc.y = startY + 25;
 
         for (const d of data.destinations.slice(0, 8)) {
@@ -927,8 +1022,10 @@ export class ReportingService {
           doc.text(`${d.tripsCount}`, 180, rowY, { width: 50 });
           doc.text(`${d.bookingsCount}`, 235, rowY, { width: 55 });
           doc.text(formatCurrency(d.revenue), 295, rowY, { width: 85 });
-          doc.text(formatCurrency(d.grossProfit), 385, rowY, { width: 85 });
-          doc.text(`${d.marginPercent}%`, 475, rowY, { width: 75 });
+          if (!redactFinancials) {
+            doc.text(formatCurrency(d.grossProfit), 385, rowY, { width: 85 });
+            doc.text(`${d.marginPercent}%`, 475, rowY, { width: 75 });
+          }
           doc.moveDown(0.5);
         }
 
@@ -977,6 +1074,13 @@ export class ReportingService {
       }
     });
   }
+}
+
+export function calculatePercentageChange(current: number, previous: number): number {
+  if (previous === 0) {
+    return current > 0 ? 100 : 0;
+  }
+  return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
 export const reportingService = new ReportingService();

@@ -1357,9 +1357,11 @@ export default function SupplierDetailPage() {
                   />
                 </div>
 
-                {isAgencyOwner && (
+                {(isAgencyOwner ||
+                  hasStaffPermission("FINANCE", "supplierDisbursements") ||
+                  hasStaffPermission("FINANCE", "commercialMargins")) && (
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase">Bank Account Details (Owner Only)</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Bank Account Details</label>
                     <Textarea
                       value={editBankDetails}
                       onChange={(e) => setEditBankDetails(e.target.value)}

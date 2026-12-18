@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
   try {
     const context = await requireReadAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "FINANCE", "VIEW", "You do not have permission to view supplier disbursements.");
+    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "FINANCE", "supplierDisbursements", "You do not have permission to view supplier disbursements.");
     const { searchParams } = request.nextUrl;
     const search = searchParams.get("search") || undefined;
     const supplierId = searchParams.get("supplierId") || undefined;
@@ -71,6 +72,7 @@ export async function POST(request: NextRequest) {
   try {
     const context = await requireWriteAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "FINANCE", "CREATE", "You do not have permission to record supplier disbursements.");
+    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "FINANCE", "supplierDisbursements", "You do not have permission to record supplier disbursements.");
     const body = await validateJson(recordSupplierPaymentSchema, request);
 
     const payment = await financeService.recordSupplierPayment(

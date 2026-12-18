@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const context = await requireReadAccess();
+    let includeFollowUps = true;
     if (context.isAgencyStaff) {
-      const [canViewDashboard, canViewEnquiries] = await Promise.all([
+      const [canViewDashboard, canViewEnquiries, canViewFollowUps] = await Promise.all([
         staffPermissionService.hasStaffPermission(
           context.dbUser.role,
           context.agencyId,
@@ -32,12 +33,20 @@ export async function GET() {
           "ENQUIRIES",
           "VIEW"
         ),
+        staffPermissionService.hasStaffPermission(
+          context.dbUser.role,
+          context.agencyId,
+          context.dbUser.id,
+          "FOLLOW_UPS",
+          "VIEW"
+        ),
       ]);
       if (!canViewDashboard && !canViewEnquiries) {
         throw new ForbiddenError("You do not have permission to view CRM dashboard metrics.");
       }
+      includeFollowUps = canViewFollowUps;
     }
-    const stats = await enquiryService.getCrmDashboardStats(context.agencyId);
+    const stats = await enquiryService.getCrmDashboardStats(context.agencyId, { includeFollowUps });
 
     return apiSuccess(stats);
   } catch (error) {

@@ -1,6 +1,7 @@
 import { requireMemberReadAccess } from "@/lib/api/context";
 import { enforceStaffPermission } from "@/lib/api";
 import { reportingService } from "@/lib/services/reporting-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { reportFilterSchema } from "@/lib/validation/reporting-schema";
 import { NextRequest,NextResponse } from "next/server";
 
@@ -26,7 +27,11 @@ export async function GET(request: NextRequest) {
       limit: searchParams.get("limit") || undefined,
     });
 
-    const { buffer, filename } = await reportingService.generateReportsPDF(agencyId, parsedFilter);
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, agencyId, context.dbUser.id);
+    const { buffer, filename } = await reportingService.generateReportsPDF(agencyId, parsedFilter, {
+      redactFinancials: !caps.allowMargins,
+      redactPayables: !caps.allowSupplierDisbursements,
+    });
 
     const pdfArrayBuffer = buffer.buffer.slice(
       buffer.byteOffset,

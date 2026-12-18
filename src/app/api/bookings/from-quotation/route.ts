@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 const convertQuotationSchema = z.object({
   quotationId: z.string().min(1, "Quotation ID is required"),
+  packageOptionId: z.string().trim().min(1).optional().nullable(),
   notes: z.string().optional(),
   internalNotes: z.string().optional(),
 });
@@ -31,6 +32,7 @@ export async function POST(request: NextRequest) {
       context.agencyId,
       body.quotationId,
       {
+        packageOptionId: body.packageOptionId,
         notes: body.notes,
         internalNotes: body.internalNotes,
       }

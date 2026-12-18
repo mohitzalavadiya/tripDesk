@@ -119,13 +119,27 @@ function NewBookingForm() {
         ]);
 
         if (quotesRes.success && quotesRes.data) {
-          setQuotations(quotesRes.data);
-          if (!initialQuotationId && quotesRes.data.length > 0) {
-            setSelectedQuotationId(quotesRes.data[0].id);
-            setBookingTotal(String(quotesRes.data[0].finalAmount));
+          const eligibleQuotes = quotesRes.data.filter(
+            (q: QuotationWithRelations) => q.status === "ACCEPTED" && (!q.bookings || q.bookings.length === 0)
+          );
+          setQuotations(eligibleQuotes);
+          if (!initialQuotationId && eligibleQuotes.length > 0) {
+            setSelectedQuotationId(eligibleQuotes[0].id);
+            setBookingTotal(String(eligibleQuotes[0].finalAmount));
           } else if (initialQuotationId) {
-            const found = quotesRes.data.find((q: QuotationWithRelations) => q.id === initialQuotationId);
-            if (found) setBookingTotal(String(found.finalAmount));
+            const found = eligibleQuotes.find((q: QuotationWithRelations) => q.id === initialQuotationId);
+            if (found) {
+              setBookingTotal(String(found.finalAmount));
+            } else {
+              const rawMatch = quotesRes.data.find((q: QuotationWithRelations) => q.id === initialQuotationId);
+              if (rawMatch) {
+                toast.info(
+                  rawMatch.bookings && rawMatch.bookings.length > 0
+                    ? `Quotation ${rawMatch.quotationNumber} is already linked to a booking.`
+                    : `Quotation ${rawMatch.quotationNumber} must be Accepted before converting to a booking.`
+                );
+              }
+            }
           }
         }
 
@@ -189,7 +203,9 @@ function NewBookingForm() {
           return;
         }
 
+        const acceptedOption = (selectedQuotation?.packageOptions || []).find((o) => o.isAccepted);
         const res = await bookingClient.convertQuotationToBooking(selectedQuotationId, {
+          packageOptionId: acceptedOption?.id,
           notes: bookingNotes.trim() || undefined,
           internalNotes: bookingInternalNotes.trim() || undefined,
         });
@@ -240,7 +256,7 @@ function NewBookingForm() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
+    <div className="min-h-screen overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
       <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
         {isReadOnly && <ReadOnlyBanner moduleName="Bookings & Reservations" />}
 
@@ -272,26 +288,6 @@ function NewBookingForm() {
           />
         ) : (
           <>
-            {!decision.isExceeded && decision.remaining !== null && decision.remaining <= 2 && decision.remaining > 0 && (
-              <div className="max-w-3xl mx-auto p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-2xs">
-                <div className="flex items-center gap-2.5">
-                  <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
-                  <div>
-                    <p className="font-bold">Approaching Quota Limit ({decision.currentUsage} / {decision.limit} Bookings Created)</p>
-                    <p className="text-[11px] text-amber-700 font-normal mt-0.5">
-                      Only {decision.remaining} booking{decision.remaining > 1 ? "s" : ""} remaining in your current billing cycle.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  onClick={() => router.push("/subscription")}
-                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 h-auto rounded-xl shrink-0 cursor-pointer"
-                >
-                  Upgrade
-                </Button>
-              </div>
-            )}
 
             <div className="max-w-3xl mx-auto w-full">
               <form onSubmit={handleSubmit} className="space-y-6">
@@ -356,7 +352,7 @@ function NewBookingForm() {
                 <div className="space-y-4 text-xs">
                   {quotations.length === 0 ? (
                     <div className="p-4 bg-amber-50 text-amber-800 rounded-xl border border-amber-200 text-xs">
-                      No quotation proposals found. Please generate a proposal from a trip first.
+                      No accepted, unbooked quotation proposals found. Accept a quotation proposal first or switch to Direct Trip Workspace mode.
                     </div>
                   ) : (
                     <div className="space-y-1.5">
@@ -395,6 +391,18 @@ function NewBookingForm() {
                         <span className="text-slate-500 font-semibold">Proposal Final Amount:</span>
                         <strong className="text-indigo-600 font-extrabold text-sm">{formatCurrency(Number(selectedQuotation.finalAmount))}</strong>
                       </div>
+                      {(() => {
+                        const acceptedOpt = (selectedQuotation.packageOptions || []).find((o) => o.isAccepted);
+                        if (!acceptedOpt) return null;
+                        return (
+                          <div className="flex flex-col min-[380px]:flex-row justify-between items-start min-[380px]:items-center gap-1 text-xs">
+                            <span className="text-slate-500 font-semibold">Accepted Package Option:</span>
+                            <strong className="text-emerald-700 font-bold">
+                              {acceptedOpt.title || acceptedOpt.packageType}
+                            </strong>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

@@ -18,9 +18,16 @@ Wallet,
 interface FinanceKpiGridProps {
   kpis: FinanceKPIOverview;
   loading?: boolean;
+  showMargins?: boolean;
+  showPayables?: boolean;
 }
 
-export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
+export function FinanceKpiGrid({
+  kpis,
+  loading = false,
+  showMargins = true,
+  showPayables = true,
+}: FinanceKpiGridProps) {
   if (loading) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -99,6 +106,7 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
       </Card>
 
       {/* 4. Supplier Payable (Cost) */}
+      {showPayables && (
       <Card className="border-border bg-card shadow-sm hover:shadow transition-shadow">
         <CardHeader className="p-3.5 sm:p-5 flex flex-row items-center justify-between pb-1.5 sm:pb-2 min-w-0">
           <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
@@ -117,8 +125,10 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
           </p>
         </CardContent>
       </Card>
+      )}
 
       {/* 5. Supplier Outstanding */}
+      {showPayables && (
       <Card className="border-border bg-card shadow-sm hover:shadow transition-shadow">
         <CardHeader className="p-3.5 sm:p-5 flex flex-row items-center justify-between pb-1.5 sm:pb-2 min-w-0">
           <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
@@ -137,6 +147,7 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
           </p>
         </CardContent>
       </Card>
+      )}
 
       {/* 6. Operational Expenses */}
       <Card className="border-border bg-card shadow-sm hover:shadow transition-shadow">
@@ -159,6 +170,7 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
       </Card>
 
       {/* 7. Gross Profit & Margin */}
+      {showMargins && (
       <Card className="border-border bg-card shadow-sm hover:shadow transition-shadow">
         <CardHeader className="p-3.5 sm:p-5 flex flex-row items-center justify-between pb-1.5 sm:pb-2 min-w-0">
           <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
@@ -199,8 +211,10 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
           </p>
         </CardContent>
       </Card>
+      )}
 
       {/* 8. Net Cash Flow Position */}
+      {showMargins && (
       <Card className="border-border bg-card shadow-sm hover:shadow transition-shadow">
         <CardHeader className="p-3.5 sm:p-5 flex flex-row items-center justify-between pb-1.5 sm:pb-2 min-w-0">
           <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
@@ -226,6 +240,7 @@ export function FinanceKpiGrid({ kpis, loading = false }: FinanceKpiGridProps) {
           </p>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

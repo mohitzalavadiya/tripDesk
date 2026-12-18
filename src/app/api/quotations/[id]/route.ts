@@ -8,6 +8,7 @@ import {
 } from "@/lib/api";
 import { toStaffSafeQuotationDTO } from "@/lib/auth/permissions";
 import { quotationService } from "@/lib/services/quotation-service";
+import { hasFinancialMarginsAccess } from "@/lib/services/staff-permission-service";
 import { updateQuotationSchema } from "@/lib/validation/quotation-schema";
 import { NextRequest } from "next/server";
 
@@ -28,7 +29,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "QUOTATION_DETAIL", "VIEW");
     const { id } = await params;
 
-    const quotation = await quotationService.getQuotation(context.agencyId, id);
+    const [quotation, hasMarginAccess] = await Promise.all([
+      quotationService.getQuotation(context.agencyId, id),
+      hasFinancialMarginsAccess(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
     if (!quotation) {
       return handleApiError({
         statusCode: 404,
@@ -37,9 +41,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       });
     }
 
-    const safeQuotation = context.isAgencyStaff
-      ? toStaffSafeQuotationDTO(quotation)
-      : quotation;
+    const safeQuotation = hasMarginAccess
+      ? quotation
+      : toStaffSafeQuotationDTO(quotation);
 
     return apiSuccess(safeQuotation);
   } catch (error) {
@@ -58,11 +62,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const body = await validateJson(updateQuotationSchema, request);
 
-    const updated = await quotationService.updateQuotation(context.agencyId, id, body);
+    const [updated, hasMarginAccess] = await Promise.all([
+      quotationService.updateQuotation(context.agencyId, id, body),
+      hasFinancialMarginsAccess(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
-    const safeUpdated = context.isAgencyStaff
-      ? toStaffSafeQuotationDTO(updated)
-      : updated;
+    const safeUpdated = hasMarginAccess
+      ? updated
+      : toStaffSafeQuotationDTO(updated);
 
     return apiSuccess(safeUpdated);
   } catch (error) {

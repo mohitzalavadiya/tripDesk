@@ -30,7 +30,7 @@ Settings2,
 User,
 Users
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 import * as React from "react";
@@ -126,15 +126,35 @@ export default function NewEnquiryPage() {
     );
   }
 
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
+          <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-2" />
+          <span className="text-xs text-slate-500 font-semibold">Loading enquiry workspace...</span>
+        </div>
+      }
+    >
+      <NewEnquiryForm />
+    </React.Suspense>
+  );
+}
+
+function NewEnquiryForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const preselectedCustomerId = searchParams.get("customerId")?.trim() || "";
 
   // Data states
   const [customers, setCustomers] = React.useState<Customer[]>([]);
   const [loadingCustomers, setLoadingCustomers] = React.useState(true);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
+  const preselectedCustomerRef = React.useRef<Customer | null>(null);
+  const hasTypedSearchRef = React.useRef(false);
 
-  // Duplicate Enquiry Detection State
+  // Duplicate Enquiry & Customer Detection State
   const [duplicateEnquiries, setDuplicateEnquiries] = React.useState<any[]>([]);
+  const [duplicateCustomers, setDuplicateCustomers] = React.useState<Customer[]>([]);
   const [checkingDuplicates, setCheckingDuplicates] = React.useState(false);
   const [customerSearch, setCustomerSearch] = React.useState("");
   const [searchingCustomers, setSearchingCustomers] = React.useState(false);
@@ -155,8 +175,8 @@ export default function NewEnquiryPage() {
       children: 0,
       infants: 0,
       hotelCategory: "3 Star",
-      mealPlan: "MAP",
-      vehiclePreference: "Sedan",
+      mealPlan: "MAP (Breakfast + Dinner)",
+      vehiclePreference: "Sedan (Dzire/Etios)",
       transportRequired: true,
       budget: "",
       budgetType: "total" as "total" | "per_person",
@@ -251,17 +271,39 @@ export default function NewEnquiryPage() {
     return formik.touched[field] && formik.errors[field] ? (formik.errors[field] as string) : null;
   };
 
-  // Load real customers from PostgreSQL API
+  // Load real customers from PostgreSQL API (respecting ?customerId= query parameter)
   React.useEffect(() => {
     async function loadCustomers() {
       try {
         setLoadingCustomers(true);
-        const res = await customerClient.getCustomers({ limit: 100 });
-        if (res.success && res.data) {
-          setCustomers(res.data);
-          if (res.data.length > 0 && !formik.values.selectedCustomerId) {
-            formik.setFieldValue("selectedCustomerId", res.data[0].id);
+        const [listRes, preselectedRes] = await Promise.all([
+          customerClient.getCustomers({ limit: 100 }),
+          preselectedCustomerId
+            ? customerClient.getCustomer(preselectedCustomerId).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        let list = listRes.success && listRes.data ? listRes.data : [];
+
+        if (preselectedCustomerId) {
+          if (preselectedRes?.success && preselectedRes.data) {
+            const target = preselectedRes.data as unknown as Customer;
+            preselectedCustomerRef.current = target;
+            if (!list.some((c) => c.id === target.id)) {
+              list = [target, ...list];
+            }
+            formik.setFieldValue("customerMode", "existing");
+            formik.setFieldValue("selectedCustomerId", target.id);
+          } else {
+            toast.warning("Requested customer was not found or is not accessible. Showing default directory.");
           }
+        }
+
+        setCustomers(list);
+        if (!preselectedCustomerId && list.length > 0 && !formik.values.selectedCustomerId) {
+          formik.setFieldValue("selectedCustomerId", list[0].id);
+        } else if (preselectedCustomerId && !preselectedRes?.success && list.length > 0 && !formik.values.selectedCustomerId) {
+          formik.setFieldValue("selectedCustomerId", list[0].id);
         }
       } catch (err: any) {
         if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
@@ -272,15 +314,42 @@ export default function NewEnquiryPage() {
       }
     }
     loadCustomers();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedCustomerId]);
 
-  // Debounced search for customers beyond first 100
+  // Debounced search for customers beyond first 100 (also resets when search is cleared)
   React.useEffect(() => {
-    if (!customerSearch.trim()) return;
+    const trimmed = customerSearch.trim();
+    if (!trimmed) {
+      if (!hasTypedSearchRef.current) return;
+      const timer = setTimeout(async () => {
+        try {
+          setSearchingCustomers(true);
+          const res = await customerClient.getCustomers({ limit: 100 });
+          if (res.success && res.data) {
+            let list = res.data;
+            if (
+              preselectedCustomerRef.current &&
+              !list.some((c) => c.id === preselectedCustomerRef.current!.id)
+            ) {
+              list = [preselectedCustomerRef.current, ...list];
+            }
+            setCustomers(list);
+          }
+        } catch {
+          // Silent catch
+        } finally {
+          setSearchingCustomers(false);
+        }
+      }, 200);
+      return () => clearTimeout(timer);
+    }
+
+    hasTypedSearchRef.current = true;
     const timer = setTimeout(async () => {
       try {
         setSearchingCustomers(true);
-        const res = await customerClient.getCustomers({ search: customerSearch.trim(), limit: 50 });
+        const res = await customerClient.getCustomers({ search: trimmed, limit: 50 });
         if (res.success && res.data) {
           setCustomers(res.data);
         }
@@ -318,7 +387,15 @@ export default function NewEnquiryPage() {
         });
 
         if (res.success && res.data) {
-          setDuplicateEnquiries(res.data.duplicates || []);
+          const matches =
+            res.data.duplicates && res.data.duplicates.length > 0
+              ? res.data.duplicates
+              : res.data.duplicate
+              ? [res.data.duplicate]
+              : [];
+          setDuplicateEnquiries(matches);
+        } else {
+          setDuplicateEnquiries([]);
         }
       } catch {
         // Silently ignore duplicate check errors
@@ -335,6 +412,36 @@ export default function NewEnquiryPage() {
     formik.values.startDate,
     formik.values.endDate,
   ]);
+
+  // Debounced Duplicate Customer Detection in Quick Add Customer mode
+  React.useEffect(() => {
+    if (formik.values.customerMode !== "new") {
+      setDuplicateCustomers([]);
+      return;
+    }
+    const phone = formik.values.newCustomerPhone.trim();
+    const email = formik.values.newCustomerEmail.trim();
+    if (phone.length < 6 && email.length < 4) {
+      setDuplicateCustomers([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await customerClient.checkDuplicate({
+          phone: phone.length >= 6 ? phone : undefined,
+          email: email.length >= 4 ? email : undefined,
+        });
+        if (res.success && res.data) {
+          setDuplicateCustomers(res.data.duplicates || []);
+        }
+      } catch {
+        // Non-blocking warning
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [formik.values.customerMode, formik.values.newCustomerPhone, formik.values.newCustomerEmail]);
 
   // Duration Helper
   const durationString = React.useMemo(() => {
@@ -516,60 +623,102 @@ export default function NewEnquiryPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Full Name *</label>
-                    <Input
-                      {...formik.getFieldProps("newCustomerName")}
-                      placeholder="e.g. Ananya Sharma"
-                      className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
-                        getFieldError("newCustomerName")
-                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                          : ""
-                      }`}
-                    />
-                    {getFieldError("newCustomerName") && (
-                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                        {getFieldError("newCustomerName")}
-                      </p>
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="space-y-1">
+                        <label className="font-bold text-slate-700">Full Name *</label>
+                        <Input
+                          {...formik.getFieldProps("newCustomerName")}
+                          placeholder="e.g. Ananya Sharma"
+                          className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
+                            getFieldError("newCustomerName")
+                              ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                              : ""
+                          }`}
+                        />
+                        {getFieldError("newCustomerName") && (
+                          <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                            {getFieldError("newCustomerName")}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <label className="font-bold text-slate-700">Phone Number *</label>
+                        <Input
+                          {...formik.getFieldProps("newCustomerPhone")}
+                          placeholder="+91 98765 43210"
+                          className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
+                            getFieldError("newCustomerPhone")
+                              ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                              : ""
+                          }`}
+                        />
+                        {getFieldError("newCustomerPhone") && (
+                          <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                            {getFieldError("newCustomerPhone")}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <label className="font-bold text-slate-700">Email Address (Optional)</label>
+                        <Input
+                          type="email"
+                          {...formik.getFieldProps("newCustomerEmail")}
+                          placeholder="ananya@example.com"
+                          className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
+                            getFieldError("newCustomerEmail")
+                              ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                              : ""
+                          }`}
+                        />
+                        {getFieldError("newCustomerEmail") && (
+                          <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                            {getFieldError("newCustomerEmail")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {duplicateCustomers.length > 0 && (
+                      <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs space-y-1.5">
+                        <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                          <span>Existing Customer Match Detected ({duplicateCustomers.length})</span>
+                        </div>
+                        <p className="text-[11px] text-amber-700">
+                          A customer with matching phone or email already exists. Select them below or continue submitting to reuse their profile:
+                        </p>
+                        <div className="space-y-1">
+                          {duplicateCustomers.slice(0, 3).map((dupCust) => (
+                            <div
+                              key={dupCust.id}
+                              className="flex flex-wrap items-center justify-between gap-2 bg-white/90 p-2 rounded border border-amber-100 text-[11px]"
+                            >
+                              <div>
+                                <strong className="text-slate-800">{dupCust.name}</strong> • {dupCust.phone}
+                                {dupCust.email ? ` • ${dupCust.email}` : ""}
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  if (!customers.some((c) => c.id === dupCust.id)) {
+                                    setCustomers((prev) => [dupCust, ...prev]);
+                                  }
+                                  formik.setFieldValue("customerMode", "existing");
+                                  formik.setFieldValue("selectedCustomerId", dupCust.id);
+                                }}
+                                className="h-6 px-2 text-[11px] border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer"
+                              >
+                                Use Existing Customer
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Phone Number *</label>
-                    <Input
-                      {...formik.getFieldProps("newCustomerPhone")}
-                      placeholder="+91 98765 43210"
-                      className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
-                        getFieldError("newCustomerPhone")
-                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                          : ""
-                      }`}
-                    />
-                    {getFieldError("newCustomerPhone") && (
-                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                        {getFieldError("newCustomerPhone")}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Email Address (Optional)</label>
-                    <Input
-                      type="email"
-                      {...formik.getFieldProps("newCustomerEmail")}
-                      placeholder="ananya@example.com"
-                      className={`h-9 bg-slate-50/50 border-slate-200 text-xs ${
-                        getFieldError("newCustomerEmail")
-                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                          : ""
-                      }`}
-                    />
-                    {getFieldError("newCustomerEmail") && (
-                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                        {getFieldError("newCustomerEmail")}
-                      </p>
-                    )}
-                  </div>
-                </div>
               )}
             </div>
 
@@ -883,6 +1032,24 @@ export default function NewEnquiryPage() {
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">Customer Brief / Enquiry Notes</label>
+                  <Textarea
+                    {...formik.getFieldProps("notes")}
+                    placeholder="Summary of client conversation, trip vision, or requested inclusions..."
+                    rows={2}
+                    className={`bg-slate-50/50 border-slate-200 text-xs ${
+                      getFieldError("notes")
+                        ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                        : ""
+                    }`}
+                  />
+                  {getFieldError("notes") && (
+                    <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                      {getFieldError("notes")}
+                    </p>
+                  )}
+                </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">Special Requirements</label>
                   <Textarea

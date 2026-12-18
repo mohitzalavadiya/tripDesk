@@ -37,6 +37,11 @@ export default function SupportPage() {
     );
   }
 
+  return <SupportPageContent />;
+}
+
+function SupportPageContent() {
+
   const { currentUser, subscriptionAccess, isPlatformOwner } = useAuth();
   const [conversation, setConversation] = React.useState<ConversationView | null>(null);
   const [isLoadingConv, setIsLoadingConv] = React.useState(true);
@@ -237,7 +242,7 @@ export default function SupportPage() {
             </div>
           ) : (
             messages.map((msg) => {
-              const isMe = msg.senderRole === "AGENCY_OWNER";
+              const isMe = msg.senderRole !== "PLATFORM_OWNER";
               const formattedTime = formatChatTime(msg.createdAt);
 
               return (

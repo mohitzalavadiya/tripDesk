@@ -142,6 +142,27 @@ export type QuotationWithRelations = Quotation & {
     }>;
   };
   items: QuotationItem[];
+  packageOptions?: Array<{
+    id: string;
+    agencyId: string;
+    quotationId: string;
+    packageType: "DELUXE" | "PREMIUM" | "LUXURY";
+    title?: string | null;
+    description?: string | null;
+    sortOrder: number;
+    subtotal?: number | string;
+    markupAmount?: number | string;
+    discountAmount?: number | string;
+    taxableAmount?: number | string;
+    taxAmount?: number | string;
+    cgstAmount?: number | string;
+    sgstAmount?: number | string;
+    igstAmount?: number | string;
+    finalAmount: number | string;
+    isAccepted: boolean;
+    acceptedAt?: Date | string | null;
+    items: QuotationItem[];
+  }>;
   proposalItems: QuotationProposalItem[];
   paymentMilestones: QuotationPaymentMilestone[];
   bookings?: Array<{
@@ -361,6 +382,26 @@ export interface PublicQuotationPayload {
     sortOrder: number;
   }>;
   proposalItems: PublicProposalItem[];
+  packageOptions?: Array<{
+    id: string;
+    packageType: "DELUXE" | "PREMIUM" | "LUXURY";
+    title?: string | null;
+    description?: string | null;
+    sortOrder: number;
+    finalAmount: number;
+    isAccepted: boolean;
+    acceptedAt?: string | null;
+    items: Array<{
+      id: string;
+      type: string;
+      category?: string | null;
+      name: string;
+      description?: string | null;
+      quantity: number;
+      unit?: string | null;
+      sortOrder: number;
+    }>;
+  }>;
   paymentMilestones: PublicPaymentMilestone[];
   createdAt: string;
 }
@@ -823,5 +864,43 @@ export const quotationClient = {
    */
   getPublicPdfUrl(token: string): string {
     return `/api/quotations/public/${encodeURIComponent(token)}/pdf`;
+  },
+
+  /**
+   * Create or update a package option (DELUXE / PREMIUM / LUXURY) inside a quotation
+   */
+  async upsertPackageOption(
+    quotationId: string,
+    data: {
+      packageType: "DELUXE" | "PREMIUM" | "LUXURY";
+      title?: string | null;
+      description?: string | null;
+      tripHotelIds?: string[];
+      tripVehicleIds?: string[];
+      tripActivityIds?: string[];
+    }
+  ): Promise<SingleResponse<QuotationWithRelations>> {
+    const res = await fetch(`/api/quotations/${encodeURIComponent(quotationId)}/package-options`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+
+    return handleResponse<SingleResponse<QuotationWithRelations>>(res);
+  },
+
+  /**
+   * Delete a package option from an editable quotation
+   */
+  async deletePackageOption(
+    quotationId: string,
+    optionId: string
+  ): Promise<SingleResponse<QuotationWithRelations>> {
+    const res = await fetch(
+      `/api/quotations/${encodeURIComponent(quotationId)}/package-options/${encodeURIComponent(optionId)}`,
+      { method: "DELETE" }
+    );
+
+    return handleResponse<SingleResponse<QuotationWithRelations>>(res);
   },
 };

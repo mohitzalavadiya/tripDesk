@@ -26,14 +26,19 @@ const cancelBookingSchema = z.object({
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const context = await requireWriteAccess();
-    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "BOOKINGS", "UPDATE");
+    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "BOOKING_DETAIL", "UPDATE");
     const { id } = await params;
     const body = await validateJson(cancelBookingSchema, request);
 
     const cancelled = await bookingService.cancelBooking(
       context.agencyId,
       id,
-      body.reason
+      body.reason,
+      {
+        userId: context.dbUser.id,
+        userName: context.dbUser.name || context.dbUser.email || (context.isAgencyOwner ? "Agency Owner" : "Staff Member"),
+        role: context.dbUser.role,
+      }
     );
 
     return apiSuccess(cancelled);

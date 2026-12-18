@@ -42,7 +42,7 @@ export function CrmActionSummary({
   onRetryCrm,
 }: CrmActionSummaryProps) {
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 w-full min-w-0">
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-teal-600 animate-pulse" />

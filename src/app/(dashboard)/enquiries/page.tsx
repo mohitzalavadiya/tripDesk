@@ -115,6 +115,15 @@ export default function EnquiriesPage() {
     );
   }
 
+  return <EnquiriesPageContent />;
+}
+
+function EnquiriesPageContent() {
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
+  const canUpdateEnquiry = !isAgencyStaff || hasStaffPermission("ENQUIRIES", "update");
+  const canDeleteEnquiry = !isAgencyStaff || hasStaffPermission("ENQUIRIES", "delete");
+  const canReassignLead = !isAgencyStaff || hasStaffPermission("ENQUIRIES", "reassign");
+
   const router = useRouter();
 
   // Data states
@@ -138,7 +147,13 @@ export default function EnquiriesPage() {
   const [ownerFilter, setOwnerFilter] = React.useState<string>("all");
   const [assignees, setAssignees] = React.useState<EnquiryAssignee[]>([]);
   const [page, setPage] = React.useState(1);
-  const [pagination, setPagination] = React.useState({
+  const [pagination, setPagination] = React.useState<{
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    stats?: { total: number; active: number; converted: number };
+  }>({
     total: 0,
     page: 1,
     limit: 20,
@@ -146,6 +161,7 @@ export default function EnquiriesPage() {
   });
   const [pipelinePage, setPipelinePage] = React.useState(1);
   const [loadingMore, setLoadingMore] = React.useState(false);
+  const [urlHydrated, setUrlHydrated] = React.useState(false);
 
   // Quick Log & Assign Modal States
   const [quickLogEnquiry, setQuickLogEnquiry] = React.useState<EnquiryWithRelations | null>(null);
@@ -187,42 +203,45 @@ export default function EnquiriesPage() {
       if (urlSource) setSourceFilter(urlSource);
       if (urlUrgency) setUrgencyFilter(urlUrgency);
       if (urlOwner) setOwnerFilter(urlOwner);
-      if (urlSearch) setSearch(urlSearch);
+      if (urlSearch) {
+        setSearch(urlSearch);
+        setDebouncedSearch(urlSearch);
+      }
       if (urlView === "list" || urlView === "pipeline") setView(urlView);
+      setUrlHydrated(true);
     }
   }, []);
 
   // Synchronize active filters & view to URL query string
   React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (scopeFilter === "my") url.searchParams.set("scope", "my");
-      else url.searchParams.delete("scope");
+    if (!urlHydrated || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (scopeFilter === "my") url.searchParams.set("scope", "my");
+    else url.searchParams.delete("scope");
 
-      if (statusFilter !== "all") url.searchParams.set("status", statusFilter);
-      else url.searchParams.delete("status");
+    if (statusFilter !== "all") url.searchParams.set("status", statusFilter);
+    else url.searchParams.delete("status");
 
-      if (priorityFilter !== "all") url.searchParams.set("priority", priorityFilter);
-      else url.searchParams.delete("priority");
+    if (priorityFilter !== "all") url.searchParams.set("priority", priorityFilter);
+    else url.searchParams.delete("priority");
 
-      if (sourceFilter !== "all") url.searchParams.set("source", sourceFilter);
-      else url.searchParams.delete("source");
+    if (sourceFilter !== "all") url.searchParams.set("source", sourceFilter);
+    else url.searchParams.delete("source");
 
-      if (urgencyFilter !== "all") url.searchParams.set("urgency", urgencyFilter);
-      else url.searchParams.delete("urgency");
+    if (urgencyFilter !== "all") url.searchParams.set("urgency", urgencyFilter);
+    else url.searchParams.delete("urgency");
 
-      if (ownerFilter !== "all") url.searchParams.set("assignedTo", ownerFilter);
-      else url.searchParams.delete("assignedTo");
+    if (ownerFilter !== "all") url.searchParams.set("assignedTo", ownerFilter);
+    else url.searchParams.delete("assignedTo");
 
-      if (debouncedSearch) url.searchParams.set("search", debouncedSearch);
-      else url.searchParams.delete("search");
+    if (debouncedSearch) url.searchParams.set("search", debouncedSearch);
+    else url.searchParams.delete("search");
 
-      if (view !== "pipeline") url.searchParams.set("view", view);
-      else url.searchParams.delete("view");
+    if (view !== "pipeline") url.searchParams.set("view", view);
+    else url.searchParams.delete("view");
 
-      window.history.replaceState({}, "", url.toString());
-    }
-  }, [scopeFilter, statusFilter, priorityFilter, sourceFilter, urgencyFilter, ownerFilter, debouncedSearch, view]);
+    window.history.replaceState({}, "", url.toString());
+  }, [urlHydrated, scopeFilter, statusFilter, priorityFilter, sourceFilter, urgencyFilter, ownerFilter, debouncedSearch, view]);
 
   const handleViewChange = (newView: "list" | "pipeline") => {
     setView(newView);
@@ -234,16 +253,18 @@ export default function EnquiriesPage() {
 
   // Debounce search (300ms)
   React.useEffect(() => {
+    if (search === debouncedSearch) return;
     const timer = setTimeout(() => {
       setDebouncedSearch(search);
       setPage(1);
       setPipelinePage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   // Fetch real enquiries from PostgreSQL API
   const fetchEnquiries = React.useCallback(async (isSilent = false) => {
+    if (!urlHydrated) return;
     try {
       if (!isSilent) setLoading(true);
       setError(null);
@@ -275,7 +296,7 @@ export default function EnquiriesPage() {
     } finally {
       if (!isSilent) setLoading(false);
     }
-  }, [debouncedSearch, scopeFilter, statusFilter, priorityFilter, sourceFilter, urgencyFilter, ownerFilter, page, view]);
+  }, [urlHydrated, debouncedSearch, scopeFilter, statusFilter, priorityFilter, sourceFilter, urgencyFilter, ownerFilter, page, view]);
 
   const handleLoadMorePipeline = async () => {
     if (loadingMore || enquiries.length >= pagination.total) return;
@@ -432,8 +453,11 @@ export default function EnquiriesPage() {
     });
   };
 
-  // KPI telemetry sums
+  // KPI telemetry sums (prefers server-aggregated global stats matching active filters)
   const stats = React.useMemo(() => {
+    if (pagination.stats) {
+      return pagination.stats;
+    }
     const total = pagination.total;
     const activeStatuses: EnquiryStatus[] = [
       "NEW",
@@ -446,11 +470,11 @@ export default function EnquiriesPage() {
     const active = enquiries.filter((e) => activeStatuses.includes(e.status as EnquiryStatus)).length;
     const converted = enquiries.filter((e) => e.status === "CONVERTED").length;
     return { total, active, converted };
-  }, [enquiries, pagination.total]);
+  }, [enquiries, pagination.total, pagination.stats]);
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1750px] mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
+    <div className="min-h-[calc(100vh-64px)] w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
+      <div className="max-w-[1750px] w-full min-w-0 mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Enquiries & Leads CRM" />}
 
@@ -459,7 +483,7 @@ export default function EnquiriesPage() {
           <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
           {/* Left Title & Live Telemetry Pills */}
-          <div className="space-y-1 z-10">
+          <div className="space-y-1 z-10 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-blue-50 text-blue-700 border border-blue-100">
                 <Inbox className="h-3 w-3 text-blue-500" />
@@ -521,7 +545,7 @@ export default function EnquiriesPage() {
             <Button
               onClick={() => router.push("/enquiries/new")}
               disabled={isReadOnly}
-              className="bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50 justify-center whitespace-nowrap flex-1 min-[360px]:flex-initial"
+              className="text-white font-semibold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50 justify-center whitespace-nowrap flex-1 min-[360px]:flex-initial"
             >
               <Plus className="h-4 w-4 shrink-0" />
               New Enquiry
@@ -601,6 +625,7 @@ export default function EnquiriesPage() {
                       if (val) {
                         setUrgencyFilter(val);
                         setPage(1);
+                        setPipelinePage(1);
                       }
                     }}
                   >
@@ -645,6 +670,8 @@ export default function EnquiriesPage() {
                             setPriorityFilter("all");
                             setSourceFilter("all");
                             setOwnerFilter("all");
+                            setPage(1);
+                            setPipelinePage(1);
                           }}
                           className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
                         >
@@ -662,6 +689,7 @@ export default function EnquiriesPage() {
                           if (val) {
                             setStatusFilter(val);
                             setPage(1);
+                            setPipelinePage(1);
                           }
                         }}
                       >
@@ -689,6 +717,7 @@ export default function EnquiriesPage() {
                           if (val) {
                             setPriorityFilter(val);
                             setPage(1);
+                            setPipelinePage(1);
                           }
                         }}
                       >
@@ -716,6 +745,7 @@ export default function EnquiriesPage() {
                           if (val) {
                             setSourceFilter(val);
                             setPage(1);
+                            setPipelinePage(1);
                           }
                         }}
                       >
@@ -743,6 +773,7 @@ export default function EnquiriesPage() {
                           if (val) {
                             setOwnerFilter(val);
                             setPage(1);
+                            setPipelinePage(1);
                           }
                         }}
                       >
@@ -975,14 +1006,14 @@ export default function EnquiriesPage() {
                   enquiries={enquiries}
                   isReadOnly={isReadOnly}
                   updatingIds={updatingIds}
-                  onStatusChange={handleStatusChange}
+                  onStatusChange={canUpdateEnquiry ? handleStatusChange : undefined}
                   onConvertTrip={handleConvertTrip}
-                  onArchive={handleArchive}
+                  onArchive={canDeleteEnquiry ? handleArchive : undefined}
                   onQuickLog={(enq) => {
                     setQuickLogEnquiry(enq);
                     setIsQuickLogOpen(true);
                   }}
-                  onAssign={(enq) => setAssignModalEnquiry(enq)}
+                  onAssign={canReassignLead ? (enq) => setAssignModalEnquiry(enq) : undefined}
                 />
               ) : (
                 <div className="p-3 sm:p-4">
@@ -990,10 +1021,10 @@ export default function EnquiriesPage() {
                     enquiries={enquiries}
                     isReadOnly={isReadOnly}
                     updatingIds={updatingIds}
-                    onStatusChange={handleStatusChange}
+                    onStatusChange={canUpdateEnquiry ? handleStatusChange : undefined}
                     onConvertTrip={handleConvertTrip}
-                    onArchive={handleArchive}
-                    onAssign={(enq) => setAssignModalEnquiry(enq)}
+                    onArchive={canDeleteEnquiry ? handleArchive : undefined}
+                    onAssign={canReassignLead ? (enq) => setAssignModalEnquiry(enq) : undefined}
                     onRefresh={() => fetchEnquiries(true)}
                   />
 

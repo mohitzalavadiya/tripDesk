@@ -69,9 +69,9 @@ export function TeamManagementPanel() {
   const canUpdate = isAgencyOwner || hasStaffPermission("TEAM", "update");
   const canDelete = isAgencyOwner || hasStaffPermission("TEAM", "delete");
   const canManagePermissions =
-    isAgencyOwner ||
-    hasStaffPermission("TEAM", "update") ||
-    hasStaffPermission("TEAM", "managePermissions");
+    isAgencyOwner || hasStaffPermission("TEAM", "managePermissions");
+  const canManageLifecycle =
+    isAgencyOwner || hasStaffPermission("TEAM", "manageLifecycle");
 
   const [members, setMembers] = React.useState<TeamMember[]>([]);
   const [invitations, setInvitations] = React.useState<TeamInvitation[]>([]);
@@ -467,7 +467,7 @@ export function TeamManagementPanel() {
                                 Permissions
                               </Button>
                             )}
-                            {isAgencyOwner && isMemberActive && (
+                            {canManageLifecycle && isMemberActive && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -482,7 +482,7 @@ export function TeamManagementPanel() {
                                 Deactivate
                               </Button>
                             )}
-                            {isAgencyOwner && !isMemberActive && (
+                            {canManageLifecycle && !isMemberActive && (
                               <Button
                                 variant="outline"
                                 size="sm"

@@ -53,7 +53,10 @@ import { TeamManagementPanel } from "@/components/team/team-management-panel";
 export default function SettingsPage() {
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
-  const isViewAllowed = isAgencyOwner || (isAgencyStaff && hasStaffPermission("SETTINGS", "view"));
+  const isViewAllowed =
+    isAgencyOwner ||
+    (isAgencyStaff &&
+      (hasStaffPermission("SETTINGS", "view") || hasStaffPermission("TEAM", "view")));
 
   if (!isViewAllowed) {
     return (
@@ -61,25 +64,47 @@ export default function SettingsPage() {
         <OwnerRestrictedCard
           featureName="Agency Settings"
           badgeText="Access Restricted"
-          description="Agency profile settings, team management, tax profiles, and communication gateways are restricted. Please contact your Agency Owner to request access."
+          description="You do not have permission to view this section. Please contact your Agency Owner to request access."
         />
       </div>
     );
   }
 
-  const { isFeatureAllowed, overview, isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
-  const [activeTab, setActiveTab] = React.useState<"communication" | "tax" | "branding" | "team">("communication");
+  return <SettingsPageContent />;
+}
 
-  // Sync tab with URL search parameter if present
+function SettingsPageContent() {
+  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+  const canViewGeneralSettings = isAgencyOwner || (isAgencyStaff && hasStaffPermission("SETTINGS", "view"));
+  const canUpdateSettings = isAgencyOwner || hasStaffPermission("SETTINGS", "update");
+  const canDeleteSettings = isAgencyOwner || hasStaffPermission("SETTINGS", "delete");
+  const canViewTaxProfile = isAgencyOwner || hasStaffPermission("SETTINGS", "legalTaxProfile");
+  const canUpdateTaxProfile =
+    isAgencyOwner ||
+    (hasStaffPermission("SETTINGS", "update") && hasStaffPermission("SETTINGS", "legalTaxProfile"));
+  const canViewTeam = isAgencyOwner || hasStaffPermission("TEAM", "view");
+
+  const { isFeatureAllowed, overview, isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
+  const [activeTab, setActiveTab] = React.useState<"communication" | "tax" | "branding" | "team">(
+    canViewGeneralSettings ? "communication" : "team"
+  );
+
+  // Sync tab with URL search parameter if present and permitted
   React.useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "team" || tabParam === "tax" || tabParam === "branding" || tabParam === "communication") {
-        setActiveTab(tabParam as any);
+      if (tabParam === "team" && canViewTeam) {
+        setActiveTab("team");
+      } else if (tabParam === "tax" && canViewTaxProfile) {
+        setActiveTab("tax");
+      } else if ((tabParam === "branding" || tabParam === "communication") && canViewGeneralSettings) {
+        setActiveTab(tabParam);
+      } else if (!canViewGeneralSettings && canViewTeam) {
+        setActiveTab("team");
       }
     }
-  }, []);
+  }, [canViewGeneralSettings, canViewTaxProfile, canViewTeam]);
   const [settings, setSettings] = React.useState<CommunicationSettings | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -309,10 +334,16 @@ export default function SettingsPage() {
   }, []);
 
   React.useEffect(() => {
-    fetchSettings();
-    fetchLogs();
-    fetchTaxData();
-  }, [fetchSettings, fetchLogs, fetchTaxData]);
+    if (canViewGeneralSettings) {
+      fetchSettings();
+      fetchLogs();
+    } else {
+      setLoading(false);
+    }
+    if (canViewTaxProfile) {
+      fetchTaxData();
+    }
+  }, [canViewGeneralSettings, canViewTaxProfile, fetchSettings, fetchLogs, fetchTaxData]);
 
   const handleSaveTaxProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -417,50 +448,60 @@ export default function SettingsPage() {
           title="Settings & Integrations"
           description="Manage communication channels, automated customer alerts, and email branding."
           breadcrumbs={[{ label: "Settings" }]}
-          primaryAction={{
-            label: runningSweep ? "Running Sweep..." : "Run Automation Sweep",
-            onClick: handleRunSweep,
-            icon: Zap,
-          }}
+          primaryAction={
+            canViewGeneralSettings && canUpdateSettings
+              ? {
+                  label: runningSweep ? "Running Sweep..." : "Run Automation Sweep",
+                  onClick: handleRunSweep,
+                  icon: Zap,
+                }
+              : undefined
+          }
         />
 
         <div className="max-w-6xl w-full mx-auto space-y-6">
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto no-scrollbar scrollbar-none flex-nowrap pb-px">
-          <button
-            onClick={() => setActiveTab("communication")}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-              activeTab === "communication"
-                ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <MessageSquare className="h-4 w-4 shrink-0" />
-            WhatsApp & Email Automation
-          </button>
-          <button
-            onClick={() => setActiveTab("tax")}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-              activeTab === "tax"
-                ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <Receipt className="h-4 w-4 shrink-0" />
-            Agency Tax & GST Profile
-          </button>
-          <button
-            onClick={() => setActiveTab("branding")}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-              activeTab === "branding"
-                ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            <ImageIcon className="h-4 w-4 shrink-0" />
-            Agency Branding & Logo
-          </button>
-          {(isAgencyOwner || hasStaffPermission("TEAM", "view")) && (
+          {canViewGeneralSettings && (
+            <button
+              onClick={() => setActiveTab("communication")}
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+                activeTab === "communication"
+                  ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              WhatsApp & Email Automation
+            </button>
+          )}
+          {canViewTaxProfile && (
+            <button
+              onClick={() => setActiveTab("tax")}
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+                activeTab === "tax"
+                  ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <Receipt className="h-4 w-4 shrink-0" />
+              Agency Tax & GST Profile
+            </button>
+          )}
+          {canViewGeneralSettings && (
+            <button
+              onClick={() => setActiveTab("branding")}
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+                activeTab === "branding"
+                  ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <ImageIcon className="h-4 w-4 shrink-0" />
+              Agency Branding & Logo
+            </button>
+          )}
+          {canViewTeam && (
             <button
               onClick={() => setActiveTab("team")}
               className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
@@ -690,16 +731,18 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="flex justify-end pt-2">
-                    <Button
-                      type="submit"
-                      disabled={saving}
-                      className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-10 px-6 rounded-xl cursor-pointer shadow-2xs gap-1.5"
-                    >
-                      <Check className="h-4 w-4" />
-                      {saving ? "Saving Changes..." : "Save Communication Settings"}
-                    </Button>
-                  </div>
+                  {canUpdateSettings && (
+                    <div className="flex justify-end pt-2">
+                      <Button
+                        type="submit"
+                        disabled={saving}
+                        className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-10 px-6 rounded-xl cursor-pointer shadow-2xs gap-1.5"
+                      >
+                        <Check className="h-4 w-4" />
+                        {saving ? "Saving Changes..." : "Save Communication Settings"}
+                      </Button>
+                    </div>
+                  )}
                 </form>
               </div>
 
@@ -1095,16 +1138,18 @@ export default function SettingsPage() {
               </div>
 
               {/* Submit / Save Bar */}
-              <div className="flex justify-end pt-2">
-                <Button
-                  type="submit"
-                  disabled={savingTax}
-                  className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-10 px-6 rounded-xl cursor-pointer shadow-2xs gap-1.5"
-                >
-                  <Check className="h-4 w-4" />
-                  {savingTax ? "Saving Tax Profile..." : "Save Agency Tax Profile"}
-                </Button>
-              </div>
+              {canUpdateTaxProfile && (
+                <div className="flex justify-end pt-2">
+                  <Button
+                    type="submit"
+                    disabled={savingTax}
+                    className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-10 px-6 rounded-xl cursor-pointer shadow-2xs gap-1.5"
+                  >
+                    <Check className="h-4 w-4" />
+                    {savingTax ? "Saving Tax Profile..." : "Save Agency Tax Profile"}
+                  </Button>
+                </div>
+              )}
             </form>
           )
         ) : activeTab === "branding" ? (
@@ -1141,7 +1186,7 @@ export default function SettingsPage() {
                 onChange={handleFileChange}
                 accept="image/png,image/jpeg,image/webp"
                 className="hidden"
-                disabled={!logoAllowed || savingLogo}
+                disabled={!logoAllowed || !canUpdateSettings || savingLogo}
               />
 
               {/* Existing Logo Display */}
@@ -1158,28 +1203,32 @@ export default function SettingsPage() {
                     <p className="text-[10px] sm:text-[11px] font-mono text-slate-400 break-all select-all line-clamp-2 max-w-full">
                       {agencyLogoUrl}
                     </p>
-                    {logoAllowed && (
+                    {logoAllowed && (canUpdateSettings || canDeleteSettings) && (
                       <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={savingLogo}
-                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 h-8 px-3 rounded-xl border-indigo-200 cursor-pointer"
-                        >
-                          <Upload className="h-3.5 w-3.5 mr-1" /> Change Logo
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setConfirmRemoveLogoOpen(true)}
-                          disabled={savingLogo}
-                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 h-8 px-3 rounded-xl border-rose-200 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove Logo
-                        </Button>
+                        {canUpdateSettings && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={savingLogo}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 h-8 px-3 rounded-xl border-indigo-200 cursor-pointer"
+                          >
+                            <Upload className="h-3.5 w-3.5 mr-1" /> Change Logo
+                          </Button>
+                        )}
+                        {canDeleteSettings && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConfirmRemoveLogoOpen(true)}
+                            disabled={savingLogo}
+                            className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 h-8 px-3 rounded-xl border-rose-200 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove Logo
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1187,7 +1236,7 @@ export default function SettingsPage() {
               )}
 
               {/* Staged File Preview Card */}
-              {selectedLogoFile && selectedLogoPreview && (
+              {selectedLogoFile && selectedLogoPreview && canUpdateSettings && (
                 <div className="bg-indigo-50/40 border border-indigo-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1234,15 +1283,19 @@ export default function SettingsPage() {
               {!agencyLogoUrl && !selectedLogoFile && (
                 <div
                   onClick={() => {
-                    if (!logoAllowed) {
-                      toast.error("Logo upload is currently unavailable.");
+                    if (!logoAllowed || !canUpdateSettings) {
+                      toast.error(
+                        !canUpdateSettings
+                          ? "You do not have permission to upload the agency logo."
+                          : "Logo upload is currently unavailable."
+                      );
                       return;
                     }
                     fileInputRef.current?.click();
                   }}
-                  className={`p-8 text-center rounded-2xl border-2 border-dashed transition-all cursor-pointer space-y-3 ${
-                    logoAllowed
-                      ? "bg-slate-50/70 border-slate-200 hover:bg-indigo-50/30 hover:border-indigo-300"
+                  className={`p-8 text-center rounded-2xl border-2 border-dashed transition-all space-y-3 ${
+                    logoAllowed && canUpdateSettings
+                      ? "bg-slate-50/70 border-slate-200 hover:bg-indigo-50/30 hover:border-indigo-300 cursor-pointer"
                       : "bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed"
                   }`}
                 >
@@ -1251,13 +1304,17 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-slate-800">
-                      {logoAllowed ? "Click to select a logo image" : "Logo Upload Unavailable"}
+                      {!canUpdateSettings
+                        ? "Edit Permission Required to Upload Logo"
+                        : logoAllowed
+                        ? "Click to select a logo image"
+                        : "Logo Upload Unavailable"}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       Supports PNG, JPEG, or WEBP up to 2MB.
                     </p>
                   </div>
-                  {logoAllowed && (
+                  {logoAllowed && canUpdateSettings && (
                     <Button
                       type="button"
                       variant="outline"
@@ -1282,7 +1339,7 @@ export default function SettingsPage() {
           </div>
         ) : (
           /* ─── AGENCY TEAM & STAFF MANAGEMENT TAB ─── */
-          (isAgencyOwner || hasStaffPermission("TEAM", "view")) ? (
+          canViewTeam ? (
             <TeamManagementPanel />
           ) : (
             <OwnerRestrictedCard

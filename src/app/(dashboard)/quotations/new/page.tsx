@@ -48,6 +48,10 @@ export default function NewQuotationPage() {
     );
   }
 
+  return <NewQuotationPageContent />;
+}
+
+function NewQuotationPageContent() {
   const router = useRouter();
   const {
     canCreate,
@@ -137,7 +141,7 @@ export default function NewQuotationPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
+    <div className="min-h-screen overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
       <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
         {isReadOnly && <ReadOnlyBanner moduleName="Quotations & Proposals" />}
 

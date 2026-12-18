@@ -35,7 +35,7 @@ export function AppShell({ children }: AppShellProps) {
         <AgencyLifecycleBanner />
 
         {/* Centered responsive main content area */}
-        <main className="flex-1 w-full max-w-[1550px] mx-auto focus-visible:outline-none min-w-0">
+        <main className="flex-1 w-full max-w-[1550px] mx-auto focus-visible:outline-none min-w-0 overflow-x-hidden">
           {children}
         </main>
       </div>

@@ -40,7 +40,16 @@ import * as React from "react";
 import { toast } from "sonner";
 
 export default function FinanceDashboardPage() {
-  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+  const { isLoading, isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4">
+        <div className="h-8 w-56 rounded-lg bg-slate-100 animate-pulse" />
+        <div className="h-40 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    );
+  }
 
   const isViewAllowed = isAgencyOwner || (isAgencyStaff && hasStaffPermission("FINANCE", "view"));
 
@@ -55,6 +64,16 @@ export default function FinanceDashboardPage() {
       </div>
     );
   }
+
+  return <FinanceDashboardContent />;
+}
+
+function FinanceDashboardContent() {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canViewMargins = isAgencyOwner || hasStaffPermission("FINANCE", "commercialMargins");
+  const canManagePayables = isAgencyOwner || hasStaffPermission("FINANCE", "supplierDisbursements");
+  const canCreateFinance = isAgencyOwner || hasStaffPermission("FINANCE", "create");
+  const canRecordReceipt = isAgencyOwner || hasStaffPermission("PAYMENTS", "recordReceipt");
 
   const [preset, setPreset] = React.useState<FinancePreset>("LAST_30_DAYS");
   const [loading, setLoading] = React.useState(true);
@@ -164,30 +183,42 @@ export default function FinanceDashboardPage() {
           title="Finance & Profitability"
           description="Server-authoritative revenue, customer collections, supplier payables, expenses, and net profit margins."
           breadcrumbs={[{ label: "Finance" }]}
-          primaryAction={{
-            label: "Collect Payment",
-            onClick: () => handleRecordCustomerPayment(),
-            icon: ArrowDownLeft,
-          }}
+          primaryAction={
+            canRecordReceipt
+              ? {
+                  label: "Collect Payment",
+                  onClick: () => handleRecordCustomerPayment(),
+                  icon: ArrowDownLeft,
+                }
+              : undefined
+          }
           secondaryActions={[
-            {
-              label: "Add Payable",
-              onClick: handleRecordPayable,
-              icon: Plus,
-              variant: "outline",
-            },
-            {
-              label: "Pay Supplier",
-              onClick: () => handleRecordSupplierPayment(),
-              icon: ArrowUpRight,
-              variant: "outline",
-            },
-            {
-              label: "Log Expense",
-              onClick: () => setExpenseDialogOpen(true),
-              icon: Receipt,
-              variant: "outline",
-            },
+            ...(canManagePayables && canCreateFinance
+              ? [
+                  {
+                    label: "Add Payable",
+                    onClick: handleRecordPayable,
+                    icon: Plus,
+                    variant: "outline" as const,
+                  },
+                  {
+                    label: "Pay Supplier",
+                    onClick: () => handleRecordSupplierPayment(),
+                    icon: ArrowUpRight,
+                    variant: "outline" as const,
+                  },
+                ]
+              : []),
+            ...(canCreateFinance
+              ? [
+                  {
+                    label: "Log Expense",
+                    onClick: () => setExpenseDialogOpen(true),
+                    icon: Receipt,
+                    variant: "outline" as const,
+                  },
+                ]
+              : []),
             {
               label: "Export CSV",
               onClick: () => {
@@ -234,7 +265,12 @@ export default function FinanceDashboardPage() {
 
         {/* KPI Grid */}
         {data ? (
-          <FinanceKpiGrid kpis={data.kpis} loading={loading} />
+          <FinanceKpiGrid
+            kpis={data.kpis}
+            loading={loading}
+            showMargins={canViewMargins}
+            showPayables={canManagePayables}
+          />
         ) : (
           <FinanceKpiGrid
             kpis={{
@@ -255,32 +291,38 @@ export default function FinanceDashboardPage() {
               unpaidBookingsCount: 0,
             }}
             loading={loading}
+            showMargins={canViewMargins}
+            showPayables={canManagePayables}
           />
         )}
 
         {/* Profitability & Outstanding Dues Grid */}
         {data && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {isAgencyOwner ? (
+            {canViewMargins && data.profitability ? (
               <ProfitabilityCard profitability={data.profitability} />
             ) : (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-center items-center text-center space-y-2">
                 <div className="h-10 w-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600">
                   <Receipt className="h-5 w-5" />
                 </div>
-                <h4 className="text-sm font-bold text-slate-800">Commercial Margins Redacted</h4>
+                <h4 className="text-sm font-bold text-slate-800">Commercial Margins Restricted</h4>
                 <p className="text-xs text-slate-500 max-w-sm">
-                  Profitability margins and net supplier contract terms are restricted to Agency Owners.
+                  Profitability margins and net supplier contract terms require the Commercial Margins permission under Finance.
                 </p>
               </div>
             )}
             <OutstandingBalancesCard
               customerReceivables={data.customerReceivables}
-              supplierPayables={isAgencyOwner ? data.supplierPayables : { totalOutstanding: 0, overdueCount: 0, overdueAmount: 0, items: [] }}
-              onRecordCustomerPayment={handleRecordCustomerPayment}
-              onRecordSupplierPayment={isAgencyOwner ? handleRecordSupplierPayment : () => {}}
-              onRecordPayable={isAgencyOwner ? handleRecordPayable : () => {}}
-              onEditPayable={isAgencyOwner ? handleEditPayable : () => {}}
+              supplierPayables={
+                canManagePayables && data.supplierPayables
+                  ? data.supplierPayables
+                  : { totalOutstanding: 0, overdueCount: 0, overdueAmount: 0, items: [] }
+              }
+              onRecordCustomerPayment={canRecordReceipt ? handleRecordCustomerPayment : undefined}
+              onRecordSupplierPayment={canManagePayables && canCreateFinance ? handleRecordSupplierPayment : undefined}
+              onRecordPayable={canManagePayables && canCreateFinance ? handleRecordPayable : undefined}
+              onEditPayable={canManagePayables ? handleEditPayable : undefined}
             />
           </div>
         )}

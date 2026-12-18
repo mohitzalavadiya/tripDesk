@@ -194,6 +194,7 @@ export const customerService = {
       where: {
         agencyId,
         archivedAt: null,
+        ...(params.excludeCustomerId ? { id: { not: params.excludeCustomerId } } : {}),
         OR: orConditions,
       },
       take: 5,
@@ -339,6 +340,7 @@ export const customerService = {
             tripId: true,
             customerId: true,
             quotationId: true,
+            enquiryId: true,
             bookingNumber: true,
             status: true,
             paymentStatus: true,
@@ -393,15 +395,19 @@ export const customerService = {
       return null;
     }
 
-    // Decimal-safe financial totals
+    // Decimal-safe financial totals (exclude DRAFT and CANCELLED bookings)
     let totalSpent = 0;
     let totalPaid = 0;
     let totalOutstandingBalance = 0;
+    let confirmedBookingsCount = 0;
 
     for (const b of customer.bookings) {
-      totalSpent += Number(b.totalAmount || 0);
-      totalPaid += Number(b.paidAmount || 0);
-      totalOutstandingBalance += Number(b.balanceAmount || 0);
+      if (b.status !== "DRAFT" && b.status !== "CANCELLED") {
+        confirmedBookingsCount += 1;
+        totalSpent += Number(b.totalAmount || 0);
+        totalPaid += Number(b.paidAmount || 0);
+        totalOutstandingBalance += Number(b.balanceAmount || 0);
+      }
     }
 
     // Derive server-authoritative repeat customer status (V3 Section 265)
@@ -464,8 +470,8 @@ export const customerService = {
         timeline.push({
           id: `enq-conv-${enq.id}`,
           type: "ENQUIRY_CONVERTED",
-          title: `Enquiry ${enq.enquiryNumber} Converted to Trip`,
-          description: `Successfully converted to trip workspace.`,
+          title: `Enquiry ${enq.enquiryNumber} Won & Converted`,
+          description: `Converted via confirmed booking.`,
           timestamp: enq.closedAt,
           referenceId: enq.convertedTripId || undefined,
           referenceUrl: enq.convertedTripId ? `/trips/${enq.convertedTripId}` : undefined,
@@ -501,10 +507,20 @@ export const customerService = {
     }
 
     for (const bk of customer.bookings) {
+      const bookingActionLabel =
+        bk.status === "CONFIRMED"
+          ? "Confirmed"
+          : bk.status === "COMPLETED"
+          ? "Completed"
+          : bk.status === "CANCELLED"
+          ? "Cancelled"
+          : bk.status === "DRAFT"
+          ? "Draft Created"
+          : bk.status;
       timeline.push({
         id: `bk-${bk.id}`,
         type: bk.status === "CONFIRMED" ? "BOOKING_CONFIRMED" : "BOOKING_CREATED",
-        title: `Booking ${bk.bookingNumber} Confirmed`,
+        title: `Booking ${bk.bookingNumber} ${bookingActionLabel}`,
         description: `Total ₹${Number(bk.totalAmount).toLocaleString("en-IN")} • Status: ${bk.status}.`,
         timestamp: bk.createdAt,
         referenceId: bk.id,
@@ -538,7 +554,7 @@ export const customerService = {
         totalEnquiries: customer.enquiries.length,
         totalTrips: customer.trips.length,
         totalQuotations: customer.quotations.length,
-        totalBookings: customer.bookings.length,
+        totalBookings: confirmedBookingsCount,
         totalPaid,
         totalOutstandingBalance,
         totalSpent,

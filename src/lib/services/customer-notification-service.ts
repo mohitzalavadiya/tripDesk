@@ -1,5 +1,6 @@
 import { notificationDispatcher } from "@/lib/notifications/dispatcher";
 import { prisma } from "@/lib/prisma";
+import { resolveActiveTripPortalUrl } from "./portal-link-helper";
 import {
 CustomerNotificationType,
 NotificationChannel,
@@ -378,6 +379,7 @@ export class CustomerNotificationService {
     const trip = conf.tripHotel.trip;
     const hotelName = conf.tripHotel.hotel?.name || "Hotel";
     const booking = trip.bookings[0] || null;
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, trip.id);
 
     return this.createNotification(agencyId, {
       customerId: trip.customerId,
@@ -386,7 +388,7 @@ export class CustomerNotificationService {
       type: CustomerNotificationType.HOTEL_CONFIRMED,
       title: `Hotel Confirmed: ${hotelName}`,
       message: `Your stay at ${hotelName} has been confirmed (Ref: ${conf.confirmationNumber || "Confirmed"}).`,
-      linkUrl: `/customer/trips/${trip.id}`,
+      linkUrl,
       idempotencyKey: `hotel-conf-${conf.id}-${conf.status}`,
     });
   }
@@ -420,6 +422,7 @@ export class CustomerNotificationService {
     const vehicleName = dispatch.tripVehicle.vehicleName || "Vehicle";
     const driverName = dispatch.driverName || "Chauffeur";
     const booking = trip.bookings[0] || null;
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, trip.id);
 
     return this.createNotification(agencyId, {
       customerId: trip.customerId,
@@ -428,7 +431,7 @@ export class CustomerNotificationService {
       type: CustomerNotificationType.VEHICLE_ASSIGNED,
       title: `Chauffeur Assigned for ${vehicleName}`,
       message: `Your driver ${driverName} (${dispatch.driverPhone || "Contact on arrival"}) has been assigned for your transfer.`,
-      linkUrl: `/customer/trips/${trip.id}`,
+      linkUrl,
       idempotencyKey: `vehicle-dispatch-${dispatch.id}-${dispatch.status}-${dispatch.driverName || ""}`,
     });
   }
@@ -461,6 +464,7 @@ export class CustomerNotificationService {
     const trip = conf.tripActivity.trip;
     const activityName = conf.tripActivity.name || "Activity";
     const booking = trip.bookings[0] || null;
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, trip.id);
 
     return this.createNotification(agencyId, {
       customerId: trip.customerId,
@@ -469,7 +473,7 @@ export class CustomerNotificationService {
       type: CustomerNotificationType.ACTIVITY_CONFIRMED,
       title: `Activity Confirmed: ${activityName}`,
       message: `Your pass for ${activityName} is confirmed (Pass #: ${conf.ticketNumber || conf.confirmationNumber || "Confirmed"}).`,
-      linkUrl: `/customer/trips/${trip.id}`,
+      linkUrl,
       idempotencyKey: `activity-conf-${conf.id}-${conf.status}`,
     });
   }
@@ -492,15 +496,17 @@ export class CustomerNotificationService {
 
     const formattedAmount = Number(payment.amount).toLocaleString("en-IN");
     const bookingNumber = payment.booking?.bookingNumber || "Booking";
+    const tripId = payment.tripId || payment.booking?.tripId || null;
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, tripId, "#payments");
 
     return this.createNotification(agencyId, {
       customerId: payment.customerId,
-      tripId: payment.tripId || payment.booking?.tripId || null,
+      tripId,
       bookingId: payment.bookingId,
       type: CustomerNotificationType.PAYMENT_RECEIVED,
       title: `Payment Received: ₹${formattedAmount}`,
       message: `We have received your payment of ₹${formattedAmount} for ${bookingNumber} (Receipt: ${payment.receiptNumber || payment.paymentNumber}).`,
-      linkUrl: payment.tripId ? `/customer/trips/${payment.tripId}/payments` : "/customer",
+      linkUrl,
       idempotencyKey: `payment-received-${payment.id}`,
     });
   }
@@ -522,15 +528,17 @@ export class CustomerNotificationService {
     if (!payment || !payment.customerId) return null;
 
     const formattedAmount = Number(refundAmount).toLocaleString("en-IN");
+    const tripId = payment.tripId || payment.booking?.tripId || null;
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, tripId, "#payments");
 
     return this.createNotification(agencyId, {
       customerId: payment.customerId,
-      tripId: payment.tripId || payment.booking?.tripId || null,
+      tripId,
       bookingId: payment.bookingId,
       type: CustomerNotificationType.PAYMENT_REFUNDED,
       title: `Refund Processed: ₹${formattedAmount}`,
       message: `A refund of ₹${formattedAmount} has been processed for your payment ${payment.paymentNumber}.`,
-      linkUrl: payment.tripId ? `/customer/trips/${payment.tripId}/payments` : "/customer",
+      linkUrl,
       idempotencyKey: `payment-refund-${payment.id}-${refundAmount}`,
     });
   }
@@ -557,17 +565,7 @@ export class CustomerNotificationService {
     if (!trip) return null;
 
     const booking = trip.bookings[0] || null;
-
-    const shareLink = await prisma.publicShareLink.findFirst({
-      where: {
-        tripId,
-        agencyId,
-        status: "ACTIVE",
-        revokedAt: null,
-      },
-      orderBy: { createdAt: "desc" },
-      select: { tokenHash: true },
-    });
+    const linkUrl = await resolveActiveTripPortalUrl(agencyId, tripId, "#documents");
 
     return this.createNotification(agencyId, {
       customerId: trip.customerId,
@@ -576,7 +574,7 @@ export class CustomerNotificationService {
       type: CustomerNotificationType.DOCUMENT_READY,
       title: `Document Ready: ${docTitle}`,
       message: `Your ${docTitle} is now ready to download in your traveler document center.`,
-      linkUrl: shareLink?.tokenHash ? `/trip/${shareLink.tokenHash}#documents` : null,
+      linkUrl,
       idempotencyKey: `doc-ready-${trip.id}-${docType}`,
     });
   }
@@ -623,6 +621,12 @@ export class CustomerNotificationService {
       message = `Your booking for ${trip.title} has been cancelled. Please contact your coordinator for details.`;
     }
 
+    const linkUrl = await resolveActiveTripPortalUrl(
+      agencyId,
+      trip.id,
+      status === "COMPLETED" ? "#feedback" : undefined
+    );
+
     return this.createNotification(agencyId, {
       customerId: trip.customerId,
       tripId: trip.id,
@@ -630,7 +634,7 @@ export class CustomerNotificationService {
       type,
       title,
       message,
-      linkUrl: status === "COMPLETED" ? `/customer/trips/${trip.id}/feedback` : `/customer/trips/${trip.id}`,
+      linkUrl,
       idempotencyKey: `trip-status-${trip.id}-${status}`,
     });
   }

@@ -6,6 +6,7 @@ import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 import { AssignLeadModal } from "@/components/enquiries/assign-lead-modal";
 import { PriorityBadge,StatusBadge } from "@/components/enquiries/status-badge";
 import { QuickLogModal } from "@/components/enquiries/quick-log-modal";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { classifyEnquiryUrgency, stripIdempotencyMarker } from "@/lib/utils/crm-urgency";
 import { Badge } from "@/components/ui/badge";
@@ -38,14 +39,13 @@ import {
 CrmTimelineEvent,
 enquiryClient,
 EnquiryWithRelations,
-followUpClient,
 } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/costing-engine";
 import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { STANDARD_LOST_REASONS } from "@/lib/validation/enquiry-schema";
 import {
-EnquiryFollowUp,
 EnquiryPriority,
+EnquirySource,
 EnquiryStatus,
 FollowUpStatus,
 FollowUpType,
@@ -67,6 +67,7 @@ Loader2,
 Mail,
 MessageSquare,
 MoreVertical,
+Pencil,
 Phone,
 Plus,
 Trash2,
@@ -95,6 +96,17 @@ export default function EnquiryDetailPage() {
     );
   }
 
+  return <EnquiryDetailPageContent />;
+}
+
+function EnquiryDetailPageContent() {
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
+  const canEditEnquiry = !isAgencyStaff || hasStaffPermission("ENQUIRY_DETAIL", "update");
+  const canDeleteEnquiry = !isAgencyStaff || hasStaffPermission("ENQUIRY_DETAIL", "delete");
+  const canReassignLead = !isAgencyStaff || hasStaffPermission("ENQUIRIES", "reassign");
+  const canLogInteraction = !isAgencyStaff || hasStaffPermission("FOLLOW_UPS", "logInteraction");
+  const canCreateFollowUp = !isAgencyStaff || hasStaffPermission("FOLLOW_UPS", "create");
+
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
@@ -105,8 +117,32 @@ export default function EnquiryDetailPage() {
   const [isRepeatCustomer, setIsRepeatCustomer] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [errorStatusCode, setErrorStatusCode] = React.useState<number | null>(null);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<"overview" | "timeline" | "followups">("overview");
+
+  // Edit Enquiry Modal State
+  const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [savingEdit, setSavingEdit] = React.useState(false);
+  const [editForm, setEditForm] = React.useState({
+    title: "",
+    destination: "",
+    origin: "",
+    startDate: "",
+    endDate: "",
+    adults: 2,
+    children: 0,
+    infants: 0,
+    budget: "",
+    budgetType: "total" as "total" | "per_person",
+    hotelCategory: "Not decided",
+    mealPlan: "Not decided",
+    vehiclePreference: "Not decided",
+    source: EnquirySource.WHATSAPP as EnquirySource,
+    priority: EnquiryPriority.MEDIUM as EnquiryPriority,
+    specialRequirements: "",
+    notes: "",
+  });
 
   // Quick-Log Modal State
   const [isQuickLogOpen, setIsQuickLogOpen] = React.useState(false);
@@ -124,19 +160,6 @@ export default function EnquiryDetailPage() {
   const [followUpNotes, setFollowUpNotes] = React.useState("");
   const [savingFollowUp, setSavingFollowUp] = React.useState(false);
 
-  // Complete Follow-up Modal State
-  const [completeModalOpen, setCompleteModalOpen] = React.useState(false);
-  const [activeFollowUp, setActiveFollowUp] = React.useState<EnquiryFollowUp | null>(null);
-  const [outcome, setOutcome] = React.useState("");
-  const [completeNotes, setCompleteNotes] = React.useState("");
-  const [scheduleNext, setScheduleNext] = React.useState(false);
-  const [nextType, setNextType] = React.useState<FollowUpType>(FollowUpType.CALL);
-  const [nextPriority, setNextPriority] = React.useState<EnquiryPriority>(EnquiryPriority.MEDIUM);
-  const [nextDate, setNextDate] = React.useState("");
-  const [nextTime, setNextTime] = React.useState("10:00");
-  const [nextNotes, setNextNotes] = React.useState("");
-  const [savingComplete, setSavingComplete] = React.useState(false);
-
   // Mark as Lost Modal State
   const [lostModalOpen, setLostModalOpen] = React.useState(false);
   const [lostReason, setLostReason] = React.useState<string>("PRICE_TOO_HIGH");
@@ -153,6 +176,10 @@ export default function EnquiryDetailPage() {
   const [isArchiveOpen, setIsArchiveOpen] = React.useState(false);
   const [archiving, setArchiving] = React.useState(false);
 
+  // Cancel Enquiry Confirmation State
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false);
+  const [cancellingEnquiry, setCancellingEnquiry] = React.useState(false);
+
   // Internal Notes Editing
   const [internalNotes, setInternalNotes] = React.useState("");
   const [savingNotes, setSavingNotes] = React.useState(false);
@@ -163,6 +190,7 @@ export default function EnquiryDetailPage() {
     try {
       if (!silent) setLoading(true);
       setError(null);
+      setErrorStatusCode(null);
 
       const [enquiryRes, timelineRes] = await Promise.all([
         enquiryClient.getEnquiry(id),
@@ -185,6 +213,7 @@ export default function EnquiryDetailPage() {
       if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
         setIsReadOnly(true);
       }
+      setErrorStatusCode(typeof err?.statusCode === "number" ? err.statusCode : null);
       setError(err?.message || "Failed to load enquiry record.");
     } finally {
       if (!silent) setLoading(false);
@@ -223,6 +252,21 @@ export default function EnquiryDetailPage() {
       await fetchEnquiry();
     } catch (err: any) {
       toast.error(err?.message || "Failed to update stage.");
+    }
+  };
+
+  const handleConfirmCancelEnquiry = async () => {
+    if (cancellingEnquiry || isReadOnly || !canEditEnquiry) return;
+    try {
+      setCancellingEnquiry(true);
+      await enquiryClient.transitionStage(id, { status: EnquiryStatus.CANCELLED });
+      toast.success(`Enquiry stage updated to ${EnquiryStatus.CANCELLED}.`);
+      setIsCancelConfirmOpen(false);
+      await fetchEnquiry();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to cancel enquiry.");
+    } finally {
+      setCancellingEnquiry(false);
     }
   };
 
@@ -346,58 +390,81 @@ export default function EnquiryDetailPage() {
     }
   };
 
-  // Open Complete Modal
-  const handleOpenCompleteFollowUp = (fu: EnquiryFollowUp) => {
-    setActiveFollowUp(fu);
-    setOutcome("");
-    setCompleteNotes("");
-    setScheduleNext(false);
-    const nextWeek = new Date(Date.now() + 86400000 * 3);
-    setNextDate(nextWeek.toISOString().split("T")[0]);
-    setNextTime("10:00");
-    setNextType(FollowUpType.CALL);
-    setNextPriority(EnquiryPriority.MEDIUM);
-    setNextNotes("");
-    setCompleteModalOpen(true);
+  const openEditModal = () => {
+    if (!enquiry || !canEditEnquiry) return;
+    setEditForm({
+      title: enquiry.title || "",
+      destination: enquiry.destination || "",
+      origin: enquiry.origin || "",
+      startDate: enquiry.startDate ? new Date(enquiry.startDate).toISOString().split("T")[0] : "",
+      endDate: enquiry.endDate ? new Date(enquiry.endDate).toISOString().split("T")[0] : "",
+      adults: enquiry.adults ?? 2,
+      children: enquiry.children ?? 0,
+      infants: enquiry.infants ?? 0,
+      budget: enquiry.budget != null ? String(Number(enquiry.budget)) : "",
+      budgetType: enquiry.budgetType === "per_person" ? "per_person" : "total",
+      hotelCategory: enquiry.hotelCategory || "Not decided",
+      mealPlan: enquiry.mealPlan || "Not decided",
+      vehiclePreference: enquiry.vehiclePreference || "Not decided",
+      source: enquiry.source || EnquirySource.WHATSAPP,
+      priority: enquiry.priority || EnquiryPriority.MEDIUM,
+      specialRequirements: enquiry.specialRequirements || "",
+      notes: enquiry.notes || "",
+    });
+    setIsEditOpen(true);
   };
 
-  // Submit Complete Follow-Up
-  const handleCompleteSubmit = async (e: React.FormEvent) => {
+  const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeFollowUp) return;
+    if (!canEditEnquiry) return;
+    if (!editForm.destination.trim()) {
+      toast.error("Destination is required.");
+      return;
+    }
+    if (editForm.adults < 1) {
+      toast.error("At least 1 adult is required.");
+      return;
+    }
+    if (editForm.startDate && editForm.endDate) {
+      if (new Date(editForm.endDate) < new Date(editForm.startDate)) {
+        toast.error("End date cannot be before start date.");
+        return;
+      }
+    }
+    const parsedBudget = editForm.budget.trim() === "" ? null : Number(editForm.budget);
+    if (parsedBudget !== null && (isNaN(parsedBudget) || parsedBudget < 0)) {
+      toast.error("Budget must be a valid non-negative number.");
+      return;
+    }
 
     try {
-      setSavingComplete(true);
-      let nextPayload = null;
-      if (scheduleNext && nextDate) {
-        nextPayload = {
-          type: nextType,
-          priority: nextPriority,
-          scheduledAt: new Date(`${nextDate}T${nextTime || "10:00"}:00`),
-          notes: nextNotes.trim() || undefined,
-        };
-      }
-
-      const res = await followUpClient.completeFollowUp(activeFollowUp.id, {
-        outcome: outcome.trim() || undefined,
-        notes: completeNotes.trim() || undefined,
-        scheduleNext,
-        nextFollowUp: nextPayload,
+      setSavingEdit(true);
+      await enquiryClient.updateEnquiry(id, {
+        title: editForm.title.trim() || `${editForm.destination.trim()} Trip`,
+        destination: editForm.destination.trim(),
+        origin: editForm.origin.trim() || null,
+        startDate: editForm.startDate ? new Date(editForm.startDate) : null,
+        endDate: editForm.endDate ? new Date(editForm.endDate) : null,
+        adults: Number(editForm.adults),
+        children: Number(editForm.children) || 0,
+        infants: Number(editForm.infants) || 0,
+        budget: parsedBudget,
+        budgetType: editForm.budgetType,
+        hotelCategory: editForm.hotelCategory === "Not decided" ? null : editForm.hotelCategory,
+        mealPlan: editForm.mealPlan === "Not decided" ? null : editForm.mealPlan,
+        vehiclePreference: editForm.vehiclePreference === "Not decided" ? null : editForm.vehiclePreference,
+        source: editForm.source,
+        priority: editForm.priority,
+        specialRequirements: editForm.specialRequirements.trim() || null,
+        notes: editForm.notes.trim() || null,
       });
-
-      if (res.success) {
-        toast.success(
-          scheduleNext
-            ? "Follow-up completed & next interaction scheduled!"
-            : "Follow-up marked as completed!"
-        );
-        setCompleteModalOpen(false);
-        await fetchEnquiry();
-      }
+      toast.success("Enquiry details updated.");
+      setIsEditOpen(false);
+      await fetchEnquiry();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to complete follow-up.");
+      toast.error(err?.message || "Failed to update enquiry details.");
     } finally {
-      setSavingComplete(false);
+      setSavingEdit(false);
     }
   };
 
@@ -472,10 +539,13 @@ export default function EnquiryDetailPage() {
   }
 
   if (error || !enquiry) {
+    const isForbidden = errorStatusCode === 403;
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
-        <AlertTriangle className="h-12 w-12 text-slate-400 mb-3" />
-        <h3 className="text-lg font-bold text-slate-800">Enquiry Record Not Found</h3>
+        <AlertTriangle className={`h-12 w-12 mb-3 ${isForbidden ? "text-amber-500" : "text-slate-400"}`} />
+        <h3 className="text-lg font-bold text-slate-800">
+          {isForbidden ? "Access Restricted" : "Enquiry Record Not Found"}
+        </h3>
         <p className="text-xs text-slate-500 max-w-md mt-1">
           {error || "The requested enquiry does not exist or has been archived."}
         </p>
@@ -494,6 +564,7 @@ export default function EnquiryDetailPage() {
     { key: "NEW", label: "New Lead" },
     { key: "CONTACTED", label: "Contacted" },
     { key: "QUALIFIED", label: "Qualified" },
+    { key: "FOLLOW_UP", label: "Follow Up" },
     { key: "QUOTATION_SENT", label: "Quotation Sent" },
     { key: "NEGOTIATION", label: "Negotiation" },
     { key: "CONVERTED", label: "Won / Converted" },
@@ -502,8 +573,8 @@ export default function EnquiryDetailPage() {
   const currentStageIndex = PIPELINE_STAGES.findIndex((s) => s.key === enquiry.status);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
+    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
         {isReadOnly && <ReadOnlyBanner moduleName="Enquiry Workspace" />}
 
         {/* Top Hero Command Header */}
@@ -563,20 +634,22 @@ export default function EnquiryDetailPage() {
               <span className="hidden sm:inline text-slate-300">•</span>
               <button
                 type="button"
-                onClick={() => setIsAssignOpen(true)}
-                disabled={isReadOnly}
+                onClick={() => {
+                  if (canReassignLead) setIsAssignOpen(true);
+                }}
+                disabled={isReadOnly || !canReassignLead}
                 className="inline-flex items-center gap-1.5 transition-all cursor-pointer font-medium disabled:cursor-default"
-                title="Click to assign or reassign lead"
+                title={canReassignLead ? "Click to assign or reassign lead" : "Lead reassignment requires permission"}
               >
                 {enquiry.assignedTo ? (
-                  <span className="inline-flex items-center gap-1 text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg text-xs font-semibold">
+                  <span className={`inline-flex items-center gap-1 text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-lg text-xs font-semibold ${canReassignLead && !isReadOnly ? "hover:bg-indigo-100" : ""}`}>
                     <UserCheck className="h-3 w-3 text-indigo-600" />
                     Owner: <strong>{enquiry.assignedTo}</strong>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-bold">
+                  <span className={`inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-bold ${canReassignLead && !isReadOnly ? "hover:bg-amber-100" : ""}`}>
                     <UserX className="h-3 w-3 text-amber-600" />
-                    Unassigned (Assign Lead)
+                    {canReassignLead ? "Unassigned (Assign Lead)" : "Unassigned"}
                   </span>
                 )}
               </button>
@@ -694,7 +767,7 @@ export default function EnquiryDetailPage() {
                       ? "bg-amber-50/70 border-amber-200/80 text-amber-900"
                       : "bg-indigo-50/60 border-indigo-100 text-indigo-900"
                   }`}>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       {primaryAction.type === "CALL" ? (
                         <Phone className={`h-4 w-4 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
                       ) : primaryAction.type === "WHATSAPP" ? (
@@ -764,7 +837,7 @@ export default function EnquiryDetailPage() {
               if (!isTerminal) {
                 return (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 text-amber-900 text-xs">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
                       <span>
                         <strong className="font-bold">No Follow-up Scheduled:</strong> This lead has no pending next task. Schedule an interaction to keep it active.
@@ -808,7 +881,7 @@ export default function EnquiryDetailPage() {
           </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 z-10">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 z-10 w-full lg:w-auto min-w-0">
               {enquiry.customer?.phone && (
                 <a
                   href={`https://wa.me/${enquiry.customer.phone.replace(/[^0-9]/g, "")}`}
@@ -822,28 +895,44 @@ export default function EnquiryDetailPage() {
                 </a>
               )}
 
-              <Button
-                onClick={() => {
-                  setQuickLogFollowUpId(null);
-                  setIsQuickLogOpen(true);
-                }}
-                disabled={isReadOnly}
-                className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-9 px-3.5 sm:px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Phone className="h-4 w-4" />
-                <span>Log Interaction</span>
-              </Button>
+              {canLogInteraction && (
+                <Button
+                  onClick={() => {
+                    setQuickLogFollowUpId(null);
+                    setIsQuickLogOpen(true);
+                  }}
+                  disabled={isReadOnly}
+                  className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-9 px-3.5 sm:px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Phone className="h-4 w-4" />
+                  <span>Log Interaction</span>
+                </Button>
+              )}
 
-              <Button
-                variant="outline"
-                onClick={() => setIsAssignOpen(true)}
-                disabled={isReadOnly}
-                className="bg-white hover:bg-indigo-50 text-indigo-700 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs gap-1.5 cursor-pointer disabled:opacity-50"
-                title="Assign or hand off lead"
-              >
-                <UserCheck className="h-4 w-4 text-indigo-600" />
-                <span>{enquiry.assignedTo ? "Reassign Lead" : "Assign Owner"}</span>
-              </Button>
+              {canEditEnquiry && (
+                <Button
+                  variant="outline"
+                  onClick={openEditModal}
+                  disabled={isReadOnly}
+                  className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Edit Enquiry</span>
+                </Button>
+              )}
+
+              {canReassignLead && (
+                <Button
+                  variant="outline"
+                  onClick={() => setIsAssignOpen(true)}
+                  disabled={isReadOnly}
+                  className="bg-white hover:bg-indigo-50 text-indigo-700 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs gap-1.5 cursor-pointer disabled:opacity-50"
+                  title="Assign or hand off lead"
+                >
+                  <UserCheck className="h-4 w-4 text-indigo-600" />
+                  <span>{enquiry.assignedTo ? "Reassign Lead" : "Assign Owner"}</span>
+                </Button>
+              )}
 
             {enquiry.convertedTripId ? (
               <Button
@@ -876,51 +965,67 @@ export default function EnquiryDetailPage() {
               </Button>
             )}
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setFollowUpDate(new Date().toISOString().split("T")[0]);
-                setIsFollowUpOpen(true);
-              }}
-              disabled={isReadOnly}
-              className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1 text-slate-400" />
-              Schedule Follow-up
-            </Button>
+            {canCreateFollowUp && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setFollowUpDate(new Date().toISOString().split("T")[0]);
+                  setIsFollowUpOpen(true);
+                }}
+                disabled={isReadOnly}
+                className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1 text-slate-400" />
+                Schedule Follow-up
+              </Button>
+            )}
 
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="bg-white hover:bg-slate-50 border-slate-200 h-9 w-9 p-0 rounded-xl shadow-2xs cursor-pointer"
-                  >
-                    <MoreVertical className="h-4 w-4 text-slate-500" />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end" className="w-44 bg-white border border-slate-200 rounded-xl p-1 text-xs">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    onClick={() => setIsArchiveOpen(true)}
-                    disabled={isReadOnly}
-                    className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                    Archive Enquiry
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {(canEditEnquiry || canDeleteEnquiry) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="bg-white hover:bg-slate-50 border-slate-200 h-9 w-9 p-0 rounded-xl shadow-2xs cursor-pointer"
+                    >
+                      <MoreVertical className="h-4 w-4 text-slate-500" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-48 bg-white border border-slate-200 rounded-xl p-1 text-xs">
+                  <DropdownMenuGroup>
+                    {canEditEnquiry && enquiry.status !== "CONVERTED" && enquiry.status !== "CANCELLED" && (
+                      <DropdownMenuItem
+                        onClick={() => setIsCancelConfirmOpen(true)}
+                        disabled={isReadOnly || cancellingEnquiry}
+                        className="text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                        Mark as Cancelled
+                      </DropdownMenuItem>
+                    )}
+                    {canDeleteEnquiry && (
+                      <DropdownMenuItem
+                        onClick={() => setIsArchiveOpen(true)}
+                        disabled={isReadOnly}
+                        className="text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
+                        Archive Enquiry
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
 
         {/* PIPELINE STAGE PROGRESSION BAR */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
               <TrendingUp className="h-3.5 w-3.5 text-indigo-600" />
               Lead Pipeline Stage Progression
@@ -930,19 +1035,27 @@ export default function EnquiryDetailPage() {
                 Closed as Lost ({enquiry.lostReason || "No reason"})
               </Badge>
             )}
+            {enquiry.status === "CANCELLED" && (
+              <Badge className="bg-slate-200 text-slate-800 border-slate-300">
+                Cancelled
+              </Badge>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
             {PIPELINE_STAGES.map((st, idx) => {
               const isCurrent = enquiry.status === st.key;
-              const isPastStage = currentStageIndex > idx && enquiry.status !== "LOST";
+              const isPastStage =
+                currentStageIndex > idx &&
+                enquiry.status !== "LOST" &&
+                enquiry.status !== "CANCELLED";
 
               return (
                 <button
                   key={st.key}
                   type="button"
                   onClick={() => handleStageChange(st.key)}
-                  disabled={isReadOnly || enquiry.status === "CONVERTED"}
+                  disabled={!canEditEnquiry || isReadOnly || enquiry.status === "CONVERTED"}
                   className={`p-2 rounded-xl text-xs font-semibold text-center border transition-all flex flex-col items-center justify-center gap-1 ${
                     isCurrent
                       ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
@@ -1221,6 +1334,15 @@ export default function EnquiryDetailPage() {
                     </div>
                   </div>
 
+                  {enquiry.notes && (
+                    <div className="space-y-1 text-xs pt-1">
+                      <label className="font-bold text-slate-700">Customer Brief / Enquiry Notes</label>
+                      <p className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 leading-relaxed whitespace-pre-wrap">
+                        {enquiry.notes}
+                      </p>
+                    </div>
+                  )}
+
                   {enquiry.specialRequirements && (
                     <div className="space-y-1 text-xs pt-1">
                       <label className="font-bold text-slate-700">Special Inclusions / Custom Requests</label>
@@ -1235,14 +1357,16 @@ export default function EnquiryDetailPage() {
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <h3 className="font-bold text-slate-900 text-sm">Internal Staff Notes</h3>
-                    <Button
-                      size="sm"
-                      onClick={handleSaveInternalNotes}
-                      disabled={savingNotes || isReadOnly}
-                      className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg cursor-pointer"
-                    >
-                      {savingNotes ? "Saving..." : "Save Notes"}
-                    </Button>
+                    {canEditEnquiry && (
+                      <Button
+                        size="sm"
+                        onClick={handleSaveInternalNotes}
+                        disabled={savingNotes || isReadOnly}
+                        className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg cursor-pointer"
+                      >
+                        {savingNotes ? "Saving..." : "Save Notes"}
+                      </Button>
+                    )}
                   </div>
 
                   <Textarea
@@ -1499,6 +1623,7 @@ export default function EnquiryDetailPage() {
                 <label className="font-bold text-slate-700">Enquiry Status</label>
                 <Select
                   value={enquiry.status}
+                  disabled={!canEditEnquiry || isReadOnly || enquiry.status === "CONVERTED"}
                   onValueChange={(val) => val && handleStageChange(val as EnquiryStatus)}
                 >
                   <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
@@ -1524,6 +1649,7 @@ export default function EnquiryDetailPage() {
                 <label className="font-bold text-slate-700">Priority Level</label>
                 <Select
                   value={enquiry.priority}
+                  disabled={!canEditEnquiry || isReadOnly}
                   onValueChange={(val) => val && handlePriorityChange(val as EnquiryPriority)}
                 >
                   <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
@@ -1546,15 +1672,17 @@ export default function EnquiryDetailPage() {
                   <Users className="h-3.5 w-3.5 text-indigo-600" />
                   <span>Lead Ownership</span>
                 </h3>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isReadOnly}
-                  onClick={() => setIsAssignOpen(true)}
-                  className="h-6 px-2 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-md cursor-pointer disabled:opacity-50"
-                >
-                  {enquiry.assignedTo ? "Reassign" : "Assign"}
-                </Button>
+                {canReassignLead && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isReadOnly}
+                    onClick={() => setIsAssignOpen(true)}
+                    className="h-6 px-2 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-md cursor-pointer disabled:opacity-50"
+                  >
+                    {enquiry.assignedTo ? "Reassign" : "Assign"}
+                  </Button>
+                )}
               </div>
 
               <div className="flex items-center gap-2.5">
@@ -1754,169 +1882,269 @@ export default function EnquiryDetailPage() {
           </DialogContent>
         </Dialog>
 
-        {/* ─── COMPLETE FOLLOW-UP MODAL ─── */}
-        <Dialog open={completeModalOpen} onOpenChange={setCompleteModalOpen}>
-          <DialogContent className="sm:max-w-lg">
+        {/* ─── EDIT ENQUIRY MODAL ─── */}
+        <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+          <DialogContent className="bg-white border border-slate-200 rounded-2xl max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-xl">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                Complete Follow-up Call / Interaction
+              <DialogTitle className="text-slate-900 font-bold text-base flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-indigo-600" />
+                <span>Edit Enquiry Details</span>
               </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Record interaction outcome and optionally queue the next touchpoint.
+              <DialogDescription className="text-slate-500 text-xs mt-1">
+                Update travel specifications, dates, passengers, budget, and preferences for {enquiry.enquiryNumber}.
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleCompleteSubmit} className="space-y-4 py-2">
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Interaction Outcome / Client Response
-                </label>
-                <Input
-                  placeholder="e.g. Client requested customized 4-star hotel quotes; liked the itinerary"
-                  value={outcome}
-                  onChange={(e) => setOutcome(e.target.value)}
-                  className="text-xs border-slate-200 focus-visible:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Internal Notes</label>
-                <Textarea
-                  placeholder="Add any internal details, client objections, or specific preferences..."
-                  value={completeNotes}
-                  onChange={(e) => setCompleteNotes(e.target.value)}
-                  rows={2}
-                  className="text-xs border-slate-200 focus-visible:ring-indigo-500"
-                />
-              </div>
-
-              {/* SCHEDULE NEXT TOGGLE */}
-              <div className="pt-2 border-t border-slate-200">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-slate-900 block">Schedule Next Follow-up</span>
-                    <span className="text-[11px] text-slate-500">Auto-create the next interaction for this lead</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={scheduleNext}
-                    onChange={(e) => setScheduleNext(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            <form onSubmit={handleEditSubmit} className="space-y-4 mt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">Enquiry Title</label>
+                  <Input
+                    value={editForm.title}
+                    onChange={(e) => setEditForm((p) => ({ ...p, title: e.target.value }))}
+                    placeholder="e.g. Kerala Honeymoon Package"
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
-
-                {scheduleNext && (
-                  <div className="mt-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-3">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">Next Type</label>
-                        <Select value={nextType} onValueChange={(val: any) => setNextType(val)}>
-                          <SelectTrigger className="h-8 text-xs bg-white border-slate-200">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="CALL">Call</SelectItem>
-                            <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
-                            <SelectItem value="EMAIL">Email</SelectItem>
-                            <SelectItem value="MEETING">Meeting</SelectItem>
-                            <SelectItem value="OTHER">Other</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">Priority</label>
-                        <Select value={nextPriority} onValueChange={(val: any) => setNextPriority(val)}>
-                          <SelectTrigger className="h-8 text-xs bg-white border-slate-200">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="URGENT">Urgent</SelectItem>
-                            <SelectItem value="HIGH">High</SelectItem>
-                            <SelectItem value="MEDIUM">Medium</SelectItem>
-                            <SelectItem value="LOW">Low</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-semibold text-slate-700 block">Next Follow-up Date</label>
-                        <div className="flex items-center gap-1">
-                          {[
-                            { label: "Tomorrow", offset: 1 },
-                            { label: "+2 Days", offset: 2 },
-                            { label: "+1 Week", offset: 7 },
-                          ].map((preset) => (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                const target = new Date();
-                                target.setDate(target.getDate() + preset.offset);
-                                setNextDate(target.toISOString().split("T")[0]);
-                              }}
-                              className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 cursor-pointer shadow-2xs"
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">Date</label>
-                        <Input
-                          type="date"
-                          value={nextDate}
-                          onChange={(e) => setNextDate(e.target.value)}
-                          className="h-8 text-xs bg-white border-slate-200"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">Time</label>
-                        <Input
-                          type="time"
-                          value={nextTime}
-                          onChange={(e) => setNextTime(e.target.value)}
-                          className="h-8 text-xs bg-white border-slate-200"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-semibold text-slate-700 block mb-1">Target Agenda</label>
-                      <Input
-                        placeholder="e.g. Call to finalize payment after sending revised proposal"
-                        value={nextNotes}
-                        onChange={(e) => setNextNotes(e.target.value)}
-                        className="h-8 text-xs bg-white border-slate-200"
-                      />
-                    </div>
-                  </div>
-                )}
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Destination *</label>
+                  <Input
+                    value={editForm.destination}
+                    onChange={(e) => setEditForm((p) => ({ ...p, destination: e.target.value }))}
+                    required
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Origin City</label>
+                  <Input
+                    value={editForm.origin}
+                    onChange={(e) => setEditForm((p) => ({ ...p, origin: e.target.value }))}
+                    placeholder="e.g. Mumbai"
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Start Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.startDate}
+                    onChange={(e) => setEditForm((p) => ({ ...p, startDate: e.target.value }))}
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">End Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.endDate}
+                    onChange={(e) => setEditForm((p) => ({ ...p, endDate: e.target.value }))}
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
               </div>
 
-              <DialogFooter className="pt-2">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Adults *</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={editForm.adults}
+                    onChange={(e) => setEditForm((p) => ({ ...p, adults: parseInt(e.target.value) || 1 }))}
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Children</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editForm.children}
+                    onChange={(e) => setEditForm((p) => ({ ...p, children: parseInt(e.target.value) || 0 }))}
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Infants</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editForm.infants}
+                    onChange={(e) => setEditForm((p) => ({ ...p, infants: parseInt(e.target.value) || 0 }))}
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Budget (₹)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editForm.budget}
+                    onChange={(e) => setEditForm((p) => ({ ...p, budget: e.target.value }))}
+                    placeholder="Optional"
+                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Budget Type</label>
+                  <Select
+                    value={editForm.budgetType}
+                    onValueChange={(val) =>
+                      val && setEditForm((p) => ({ ...p, budgetType: val as "total" | "per_person" }))
+                    }
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value="total">Total Package Budget</SelectItem>
+                      <SelectItem value="per_person">Per Person Budget</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Hotel Category</label>
+                  <Select
+                    value={editForm.hotelCategory}
+                    onValueChange={(val) => val && setEditForm((p) => ({ ...p, hotelCategory: val }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value="Budget / 2 Star">Budget / 2 Star</SelectItem>
+                      <SelectItem value="3 Star">3 Star</SelectItem>
+                      <SelectItem value="4 Star">4 Star</SelectItem>
+                      <SelectItem value="5 Star">5 Star</SelectItem>
+                      <SelectItem value="Luxury Resort">Luxury Resort</SelectItem>
+                      <SelectItem value="Not decided">Not decided</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Meal Plan</label>
+                  <Select
+                    value={editForm.mealPlan}
+                    onValueChange={(val) => val && setEditForm((p) => ({ ...p, mealPlan: val }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value="EP (Room Only)">EP (Room Only)</SelectItem>
+                      <SelectItem value="CP (Breakfast Only)">CP (Breakfast Only)</SelectItem>
+                      <SelectItem value="MAP (Breakfast + Dinner)">MAP (Breakfast + Dinner)</SelectItem>
+                      <SelectItem value="AP (All Meals)">AP (All Meals)</SelectItem>
+                      <SelectItem value="Not decided">Not decided</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Vehicle / Transport</label>
+                  <Select
+                    value={editForm.vehiclePreference}
+                    onValueChange={(val) => val && setEditForm((p) => ({ ...p, vehiclePreference: val }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value="Sedan (Dzire/Etios)">Sedan (Dzire/Etios)</SelectItem>
+                      <SelectItem value="SUV (Innova/Crysta)">SUV (Innova/Crysta)</SelectItem>
+                      <SelectItem value="Tempo Traveller">Tempo Traveller</SelectItem>
+                      <SelectItem value="Not required / Flights Only">Not required</SelectItem>
+                      <SelectItem value="Not decided">Not decided</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Lead Source</label>
+                  <Select
+                    value={editForm.source}
+                    onValueChange={(val) => val && setEditForm((p) => ({ ...p, source: val as EnquirySource }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value={EnquirySource.WHATSAPP}>WhatsApp</SelectItem>
+                      <SelectItem value={EnquirySource.WEBSITE}>Website</SelectItem>
+                      <SelectItem value={EnquirySource.INSTAGRAM}>Instagram</SelectItem>
+                      <SelectItem value={EnquirySource.FACEBOOK}>Facebook</SelectItem>
+                      <SelectItem value={EnquirySource.PHONE}>Phone Call</SelectItem>
+                      <SelectItem value={EnquirySource.EMAIL}>Email</SelectItem>
+                      <SelectItem value={EnquirySource.REFERRAL}>Referral</SelectItem>
+                      <SelectItem value={EnquirySource.WALK_IN}>Walk-in</SelectItem>
+                      <SelectItem value={EnquirySource.OTHER}>Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Priority</label>
+                  <Select
+                    value={editForm.priority}
+                    onValueChange={(val) => val && setEditForm((p) => ({ ...p, priority: val as EnquiryPriority }))}
+                  >
+                    <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value={EnquiryPriority.LOW}>Low</SelectItem>
+                      <SelectItem value={EnquiryPriority.MEDIUM}>Medium</SelectItem>
+                      <SelectItem value={EnquiryPriority.HIGH}>High</SelectItem>
+                      <SelectItem value={EnquiryPriority.URGENT}>Urgent</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">Customer Brief / Enquiry Notes</label>
+                <Textarea
+                  value={editForm.notes}
+                  onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
+                  rows={2}
+                  className="text-xs bg-slate-50 border-slate-200"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">Special Requirements</label>
+                <Textarea
+                  value={editForm.specialRequirements}
+                  onChange={(e) => setEditForm((p) => ({ ...p, specialRequirements: e.target.value }))}
+                  rows={2}
+                  className="text-xs bg-slate-50 border-slate-200"
+                />
+              </div>
+
+              <DialogFooter className="pt-2 flex items-center justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setCompleteModalOpen(false)}
+                  onClick={() => setIsEditOpen(false)}
+                  className="text-xs h-8 cursor-pointer"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={savingComplete}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
+                  disabled={savingEdit}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 cursor-pointer"
                 >
-                  {savingComplete ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save & Complete"}
+                  {savingEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
                 </Button>
               </DialogFooter>
             </form>
@@ -2102,13 +2330,27 @@ export default function EnquiryDetailPage() {
         {/* ─── ASSIGN / HANDOFF LEAD MODAL ─── */}
         <AssignLeadModal
           enquiry={enquiry}
-          isOpen={isAssignOpen}
+          isOpen={isAssignOpen && canReassignLead}
           onClose={() => setIsAssignOpen(false)}
           onSuccess={async () => {
             setIsAssignOpen(false);
             await fetchEnquiry();
           }}
           isReadOnly={isReadOnly}
+        />
+
+        {/* ─── CANCEL ENQUIRY CONFIRMATION ─── */}
+        <ConfirmDialog
+          open={isCancelConfirmOpen}
+          onOpenChange={(open) => {
+            if (!open && !cancellingEnquiry) setIsCancelConfirmOpen(false);
+          }}
+          title="Cancel Travel Enquiry?"
+          description={`Are you sure you want to mark ${enquiry.enquiryNumber} as Cancelled? You can reopen it later if the traveller re-engages.`}
+          confirmText="Confirm Cancellation"
+          variant="destructive"
+          loading={cancellingEnquiry}
+          onConfirm={handleConfirmCancelEnquiry}
         />
       </div>
     </div>

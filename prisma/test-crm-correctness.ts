@@ -2792,15 +2792,15 @@ async function run() {
   const custRoutePath = path.resolve(process.cwd(), "src/app/api/customers/[id]/route.ts");
   const custRouteCode = fs.readFileSync(custRoutePath, "utf-8");
 
-  // Test 24.1: Customer 360 explicitly selects Booking columns without unmigrated enquiryId
+  // Test 24.1: Customer 360 explicitly selects Booking columns including migrated enquiryId
   assert(
     custServiceCode.includes("bookings: {") &&
     custServiceCode.includes("select: {") &&
-    !custServiceCode.includes("enquiryId: true") &&
+    custServiceCode.includes("enquiryId: true") &&
     custServiceCode.includes("bookingNumber: true") &&
     custServiceCode.includes("totalAmount: true") &&
     custServiceCode.includes("packageOptionName: true"),
-    "Customer 360 query explicitly selects Booking columns without requesting unmigrated enquiryId"
+    "Customer 360 query explicitly selects Booking columns including migrated enquiryId"
   );
 
   // Test 24.2: Customer 360 booking selection preserves all required UI table fields
@@ -3466,7 +3466,7 @@ async function run() {
     "utf-8"
   ).replace(/\r\n/g, "\n");
 
-  // Test 27.1: BOOKING_SCALAR_SELECT defines all 33 physical columns and strictly omits enquiryId
+  // Test 27.1: BOOKING_SCALAR_SELECT defines all 34 columns including migrated enquiryId
   assert(
     bookingServiceCode.includes("export const BOOKING_SCALAR_SELECT = {") &&
     bookingServiceCode.includes("id: true") &&
@@ -3474,14 +3474,14 @@ async function run() {
     bookingServiceCode.includes("tripId: true") &&
     bookingServiceCode.includes("customerId: true") &&
     bookingServiceCode.includes("quotationId: true") &&
+    bookingServiceCode.includes("enquiryId: true,") &&
     bookingServiceCode.includes("bookingNumber: true") &&
     bookingServiceCode.includes("status: true") &&
     bookingServiceCode.includes("paymentStatus: true") &&
     bookingServiceCode.includes("totalAmount: true") &&
     bookingServiceCode.includes("paidAmount: true") &&
-    bookingServiceCode.includes("balanceAmount: true") &&
-    !bookingServiceCode.includes("enquiryId: true,"),
-    "BOOKING_SCALAR_SELECT explicitly includes all 33 physical columns and omits unmigrated enquiryId"
+    bookingServiceCode.includes("balanceAmount: true"),
+    "BOOKING_SCALAR_SELECT explicitly includes all 34 columns including migrated enquiryId"
   );
 
   // Test 27.2: getBookings uses explicit scalar and relation selection without include
@@ -3530,7 +3530,7 @@ async function run() {
     );
   }
 
-  // Test 27.4: createBooking omits enquiryId from insert data and returns via safe getBooking
+  // Test 27.4: createBooking preserves originatingEnquiryId in insert data and returns via safe getBooking
   {
     const createStart = bookingServiceCode.indexOf("async createBooking(");
     const createEnd = bookingServiceCode.indexOf("async convertQuotationToBooking(", createStart);
@@ -3541,9 +3541,9 @@ async function run() {
     assert(
       createCode.includes("await tx.booking.create({") &&
       createCode.includes("select: BOOKING_SCALAR_SELECT,") &&
-      !createCode.includes("enquiryId: originatingEnquiryId") &&
+      createCode.includes("enquiryId: originatingEnquiryId") &&
       createCode.includes("return (await this.getBooking(agencyId, createdBooking.id))!;"),
-      "bookingService.createBooking omits enquiryId from insert payload, uses select: BOOKING_SCALAR_SELECT, and returns via safe getBooking"
+      "bookingService.createBooking preserves originatingEnquiryId in insert payload, uses select: BOOKING_SCALAR_SELECT, and returns via safe getBooking"
     );
   }
 
@@ -3577,8 +3577,7 @@ async function run() {
       recalcCode.includes("db.booking.findUniqueOrThrow({") &&
       recalcCode.includes("select: {\n        id: true,\n        totalAmount: true,\n        payments: {") &&
       recalcCode.includes("await db.booking.update({") &&
-      recalcCode.includes("select: BOOKING_SCALAR_SELECT,") &&
-      recalcCode.includes("enquiryId: null"),
+      recalcCode.includes("select: BOOKING_SCALAR_SELECT,"),
       "recalculateBookingPaymentTotals selects only id, totalAmount, payments and updates with select: BOOKING_SCALAR_SELECT"
     );
   }
@@ -3760,7 +3759,7 @@ async function run() {
 
     assert(
       followUpSummaryRouteCode.includes("validateQueryParams(followUpSummaryQuerySchema, request.nextUrl.searchParams)") &&
-      followUpSummaryRouteCode.includes("followUpService.getFollowUpSummary(context.agencyId, queryParams)"),
+      followUpSummaryRouteCode.includes("followUpService.getFollowUpSummary(context.agencyId, queryParams"),
       "GET /api/follow-ups/summary validates query parameters and passes them to service"
     );
 
@@ -3874,15 +3873,15 @@ async function run() {
   {
     assert(
       followUpRouteCode.includes("requireReadAccess()") &&
-      followUpRouteCode.includes("followUpService.getGlobalFollowUps(context.agencyId, queryParams)") &&
+      followUpRouteCode.includes("followUpService.getGlobalFollowUps(context.agencyId, queryParams") &&
       followUpRouteCode.includes("requireWriteAccess()") &&
-      followUpRouteCode.includes("followUpService.createFollowUp(context.agencyId, body)"),
+      followUpRouteCode.includes("followUpService.createFollowUp(context.agencyId, body"),
       "Follow-ups API route enforces requireReadAccess for GET and requireWriteAccess for POST scoped by context.agencyId"
     );
 
     assert(
       followUpSummaryRouteCode.includes("requireReadAccess()") &&
-      followUpSummaryRouteCode.includes("followUpService.getFollowUpSummary(context.agencyId, queryParams)"),
+      followUpSummaryRouteCode.includes("followUpService.getFollowUpSummary(context.agencyId, queryParams"),
       "Follow-ups summary route enforces requireReadAccess and scopes counts strictly by context.agencyId"
     );
   }
@@ -3895,8 +3894,8 @@ async function run() {
     );
     assert(
       bookingServiceCode.includes("export const BOOKING_SCALAR_SELECT = {") &&
-      !bookingServiceCode.includes("enquiryId: true"),
-      "Booking scalar select strictly omits unmigrated enquiryId, preserving Booking schema compatibility"
+      bookingServiceCode.includes("enquiryId: true"),
+      "Booking scalar select includes migrated enquiryId, preserving Booking schema compatibility"
     );
 
     const enquiryServiceCode = fs.readFileSync(
@@ -4022,9 +4021,9 @@ async function run() {
   {
     assert(
       bookingServiceCodeCat29.includes("export const BOOKING_SCALAR_SELECT = {") &&
-      !bookingServiceCodeCat29.includes("enquiryId: true") &&
+      bookingServiceCodeCat29.includes("enquiryId: true") &&
       bookingServiceCodeCat29.includes("select: BOOKING_SCALAR_SELECT"),
-      "Booking queries and mutations use BOOKING_SCALAR_SELECT to remain compatible with physical DB omitting enquiryId"
+      "Booking queries and mutations use BOOKING_SCALAR_SELECT including migrated enquiryId"
     );
   }
 
@@ -4344,14 +4343,14 @@ async function run() {
     );
   }
 
-  // Test 30.23: [Schema Resilience] BOOKING_SCALAR_SELECT strictly excludes enquiryId
+  // Test 30.23: [Schema Resilience] BOOKING_SCALAR_SELECT includes migrated enquiryId
   {
     assert(
       Boolean(BOOKING_SCALAR_SELECT) &&
       typeof BOOKING_SCALAR_SELECT === "object" &&
-      !("enquiryId" in BOOKING_SCALAR_SELECT) &&
-      Object.keys(BOOKING_SCALAR_SELECT).length === 33,
-      "[Schema Resilience] BOOKING_SCALAR_SELECT exports exactly 33 physical columns and excludes absent enquiryId"
+      "enquiryId" in BOOKING_SCALAR_SELECT &&
+      Object.keys(BOOKING_SCALAR_SELECT).length === 34,
+      "[Schema Resilience] BOOKING_SCALAR_SELECT exports 34 columns including migrated enquiryId"
     );
   }
 
@@ -6304,11 +6303,17 @@ async function run() {
       "usr_staff_del_q",
       makeMarginMockPrisma({ permissions: { QUOTATIONS: { view: true, commercialMargins: true } } })
     );
-    const delegatedFinanceViewAllowed = await hasFinancialMarginsAccess(
+    const viewOnlyFinanceDenied = await hasFinancialMarginsAccess(
+      "AGENCY_STAFF",
+      "agency_alpha",
+      "usr_staff_view_only",
+      makeMarginMockPrisma({ permissions: { FINANCE: { view: true, commercialMargins: false } } })
+    );
+    const delegatedFinanceMarginsAllowed = await hasFinancialMarginsAccess(
       "AGENCY_STAFF",
       "agency_alpha",
       "usr_staff_del_f",
-      makeMarginMockPrisma({ permissions: { FINANCE: { view: true } } })
+      makeMarginMockPrisma({ permissions: { FINANCE: { view: true, commercialMargins: true } } })
     );
 
     // Cross-tenant isolation: query scopes strictly by { id, agencyId, role: "AGENCY_STAFF" }; foreign tenant yields null -> fail-closed rejection
@@ -6369,7 +6374,8 @@ async function run() {
       unauthStaffDenied === false &&
       deactivatedStaffDenied === false &&
       delegatedQuoteMarginAllowed === true &&
-      delegatedFinanceViewAllowed === true &&
+      viewOnlyFinanceDenied === false &&
+      delegatedFinanceMarginsAllowed === true &&
       crossTenantRejected === true &&
       tenantScopedLookup === true &&
       enforceRejected === true &&

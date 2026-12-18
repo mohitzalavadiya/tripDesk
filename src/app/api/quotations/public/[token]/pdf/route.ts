@@ -110,6 +110,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         })),
       },
       tier: quotation.tier,
+      packageOptions: (quotation.packageOptions || []).map((opt) => ({
+        id: opt.id,
+        packageType: opt.packageType,
+        title: opt.title,
+        description: opt.description,
+        finalAmount: Number(opt.finalAmount || 0),
+        isAccepted: opt.isAccepted,
+        items: (opt.items || []).map((i) => ({
+          name: i.name,
+          type: i.type,
+          description: i.description,
+        })),
+      })),
       proposalItems: quotation.proposalItems as any,
       paymentMilestones: quotation.paymentMilestones,
     });

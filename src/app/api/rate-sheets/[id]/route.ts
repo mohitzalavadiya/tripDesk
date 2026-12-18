@@ -10,6 +10,7 @@ validateRouteParams,
 } from "@/lib/api";
 import { redactStaffFinancials } from "@/lib/auth/permissions";
 import { rateSheetService } from "@/lib/services/rate-sheet-service";
+import { getMemberStaffGrants } from "@/lib/services/staff-permission-service";
 import {
 rateSheetIdParamSchema,
 updateRateSheetSchema,
@@ -32,13 +33,16 @@ export async function GET(request: NextRequest, props: RouteProps) {
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "RATE_SHEETS", "VIEW");
     const { id } = validateRouteParams(rateSheetIdParamSchema, await props.params);
 
-    const rateSheet = await rateSheetService.getRateSheetById(context.agencyId, id);
+    const [rateSheet, grants] = await Promise.all([
+      rateSheetService.getRateSheetById(context.agencyId, id),
+      getMemberStaffGrants(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
     if (!rateSheet) {
       throw new NotFoundError("Rate Sheet");
     }
 
-    const data = context.isAgencyStaff ? redactStaffFinancials(rateSheet, context.dbUser.role) : rateSheet;
+    const data = redactStaffFinancials(rateSheet, context.dbUser.role, grants);
     return apiSuccess(data);
   } catch (error) {
     return handleApiError(error);

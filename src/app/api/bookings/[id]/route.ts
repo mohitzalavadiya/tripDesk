@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "BOOKINGS",
+        "BOOKING_DETAIL",
         "VIEW"
       );
       if (!canView) {
@@ -49,6 +49,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         code: "NOT_FOUND",
         message: "Booking not found.",
       });
+    }
+
+    if (context.isAgencyStaff) {
+      const canViewInvoices = await staffPermissionService.hasStaffPermission(
+        context.dbUser.role,
+        context.agencyId,
+        context.dbUser.id,
+        "INVOICES",
+        "VIEW"
+      );
+      if (!canViewInvoices) {
+        return apiSuccess({ ...booking, invoices: [] });
+      }
     }
 
     return apiSuccess(booking);
@@ -70,7 +83,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "BOOKINGS",
+        "BOOKING_DETAIL",
         "UPDATE"
       );
       if (!canUpdate) {

@@ -176,7 +176,16 @@ export const enquiryService = {
     agencyId: string,
     query: Partial<EnquiryQueryInput> = {},
     authenticatedUser?: { userId: string; userName?: string | null }
-  ): Promise<{ data: EnquiryWithRelations[]; meta: { total: number; page: number; limit: number; totalPages: number } }> {
+  ): Promise<{
+    data: EnquiryWithRelations[];
+    meta: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      stats?: { total: number; active: number; converted: number };
+    };
+  }> {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
     const { search, status, priority, source, customerId, urgency, assignedTo, sortBy = "createdAt", sortOrder = "desc" } = query;
@@ -340,7 +349,7 @@ export const enquiryService = {
       [sortBy]: sortOrder,
     };
 
-    const [total, enquiries] = await Promise.all([
+    const [total, enquiries, groupedStatuses] = await Promise.all([
       prisma.enquiry.count({ where }),
       prisma.enquiry.findMany({
         where,
@@ -385,7 +394,39 @@ export const enquiryService = {
           },
         },
       }),
+      typeof (prisma as any).enquiry?.groupBy === "function"
+        ? prisma.enquiry.groupBy({
+            by: ["status"],
+            where,
+            _count: { _all: true },
+          })
+        : Promise.resolve(null),
     ]);
+
+    const activeStatuses: EnquiryStatus[] = [
+      EnquiryStatus.NEW,
+      EnquiryStatus.CONTACTED,
+      EnquiryStatus.QUALIFIED,
+      EnquiryStatus.FOLLOW_UP,
+      EnquiryStatus.QUOTATION_SENT,
+      EnquiryStatus.NEGOTIATION,
+    ];
+
+    let activeCount = 0;
+    let convertedCount = 0;
+    if (Array.isArray(groupedStatuses)) {
+      for (const row of groupedStatuses) {
+        if (activeStatuses.includes(row.status)) {
+          activeCount += row._count._all;
+        }
+        if (row.status === EnquiryStatus.CONVERTED) {
+          convertedCount += row._count._all;
+        }
+      }
+    } else {
+      activeCount = enquiries.filter((e) => activeStatuses.includes(e.status)).length;
+      convertedCount = enquiries.filter((e) => e.status === EnquiryStatus.CONVERTED).length;
+    }
 
     return {
       data: enquiries as EnquiryWithRelations[],
@@ -394,6 +435,11 @@ export const enquiryService = {
         page,
         limit,
         totalPages: Math.ceil(total / limit) || 1,
+        stats: {
+          total,
+          active: activeCount,
+          converted: convertedCount,
+        },
       },
     };
   },
@@ -490,63 +536,76 @@ export const enquiryService = {
       throw new NotFoundError("Customer not found or does not belong to this agency.");
     }
 
-    const enquiryNumber = await this.generateNextEnquiryNumber(agencyId);
+    const runCreate = async (tx: Prisma.TransactionClient | typeof prisma) => {
+      if (typeof (tx as any).$executeRaw === "function") {
+        await (tx as any).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`enquiry-num:${agencyId}`}))`;
+      }
 
-    const enquiry = await prisma.enquiry.create({
-      data: {
-        agencyId,
-        customerId: data.customerId,
-        enquiryNumber,
-        title: data.title || `${data.destination} Trip`,
-        destination: data.destination,
-        origin: data.origin,
-        startDate: data.startDate ? new Date(data.startDate) : null,
-        endDate: data.endDate ? new Date(data.endDate) : null,
-        adults: data.adults,
-        children: data.children,
-        infants: data.infants,
-        budget: data.budget ? new Prisma.Decimal(data.budget) : null,
-        budgetType: data.budgetType,
-        currency: data.currency || "INR",
-        hotelCategory: data.hotelCategory,
-        mealPlan: data.mealPlan,
-        vehiclePreference: data.vehiclePreference,
-        transportRequired: data.transportRequired ?? false,
-        source: data.source || EnquirySource.WHATSAPP,
-        priority: data.priority || EnquiryPriority.MEDIUM,
-        status: data.status || EnquiryStatus.NEW,
-        specialRequirements: data.specialRequirements,
-        notes: data.notes,
-        internalNotes: data.internalNotes,
-        assignedTo: data.assignedTo,
-        nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
-      },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-            email: true,
-            address: true,
-          },
-        },
-        followUps: true,
-      },
-    });
+      const enquiryNumber = await this.generateNextEnquiryNumber(agencyId, tx as Prisma.TransactionClient);
 
-    if (data.nextFollowUpAt) {
-      await prisma.enquiryFollowUp.create({
+      const created = await tx.enquiry.create({
         data: {
           agencyId,
-          enquiryId: enquiry.id,
-          type: FollowUpType.CALL,
-          status: FollowUpStatus.PENDING,
-          scheduledAt: new Date(data.nextFollowUpAt),
-          notes: "Initial follow-up scheduled automatically",
+          customerId: data.customerId,
+          enquiryNumber,
+          title: data.title || `${data.destination} Trip`,
+          destination: data.destination,
+          origin: data.origin,
+          startDate: data.startDate ? new Date(data.startDate) : null,
+          endDate: data.endDate ? new Date(data.endDate) : null,
+          adults: data.adults,
+          children: data.children,
+          infants: data.infants,
+          budget: data.budget ? new Prisma.Decimal(data.budget) : null,
+          budgetType: data.budgetType,
+          currency: data.currency || "INR",
+          hotelCategory: data.hotelCategory,
+          mealPlan: data.mealPlan,
+          vehiclePreference: data.vehiclePreference,
+          transportRequired: data.transportRequired ?? false,
+          source: data.source || EnquirySource.WHATSAPP,
+          priority: data.priority || EnquiryPriority.MEDIUM,
+          status: data.status || EnquiryStatus.NEW,
+          specialRequirements: data.specialRequirements,
+          notes: data.notes,
+          internalNotes: data.internalNotes,
+          assignedTo: data.assignedTo,
+          nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
+        },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              address: true,
+            },
+          },
+          followUps: true,
         },
       });
-    }
+
+      if (data.nextFollowUpAt) {
+        await tx.enquiryFollowUp.create({
+          data: {
+            agencyId,
+            enquiryId: created.id,
+            type: FollowUpType.CALL,
+            status: FollowUpStatus.PENDING,
+            scheduledAt: new Date(data.nextFollowUpAt),
+            notes: "Initial follow-up scheduled automatically",
+          },
+        });
+      }
+
+      return created;
+    };
+
+    const enquiry =
+      typeof (prisma as any).$transaction === "function"
+        ? await prisma.$transaction((tx) => runCreate(tx))
+        : await runCreate(prisma);
 
     internalNotificationService.notifyAgencyOwner(agencyId, {
       type: "ENQUIRY_CREATED" as any,
@@ -594,7 +653,7 @@ export const enquiryService = {
     });
 
     if (!enquiry) {
-      throw new Error("Enquiry not found.");
+      throw new NotFoundError("Enquiry not found.");
     }
 
     if (data.customerId) {
@@ -602,8 +661,24 @@ export const enquiryService = {
         where: { id: data.customerId, agencyId, archivedAt: null },
       });
       if (!customer) {
-        throw new Error("Customer not found.");
+        throw new NotFoundError("Customer not found.");
       }
+    }
+
+    const effectiveStartDate =
+      data.startDate !== undefined
+        ? data.startDate
+          ? new Date(data.startDate)
+          : null
+        : enquiry.startDate;
+    const effectiveEndDate =
+      data.endDate !== undefined
+        ? data.endDate
+          ? new Date(data.endDate)
+          : null
+        : enquiry.endDate;
+    if (effectiveStartDate && effectiveEndDate && effectiveEndDate < effectiveStartDate) {
+      throw new ValidationError("End date must be on or after start date.");
     }
 
     const updateData: Prisma.EnquiryUpdateInput = {};
@@ -631,11 +706,15 @@ export const enquiryService = {
     if (data.specialRequirements !== undefined) updateData.specialRequirements = data.specialRequirements;
     if (data.notes !== undefined) updateData.notes = data.notes;
     if (data.internalNotes !== undefined) updateData.internalNotes = data.internalNotes;
-    if (data.assignedTo !== undefined) updateData.assignedTo = data.assignedTo;
+    if (data.assignedTo !== undefined) {
+      updateData.assignedTo = data.assignedTo;
+      updateData.assignedToUser = { disconnect: true };
+    }
     if (data.nextFollowUpAt !== undefined) {
       updateData.nextFollowUpAt = data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null;
     }
     if (data.lostReason !== undefined) updateData.lostReason = data.lostReason;
+    if (data.lostExplanation !== undefined) updateData.lostExplanation = data.lostExplanation;
 
     if (data.status !== undefined) {
       if (data.status === EnquiryStatus.CONVERTED) {
@@ -710,6 +789,7 @@ export const enquiryService = {
       internalNotes: "Internal Notes",
       assignedTo: "Assignee",
       lostReason: "Lost Reason",
+      lostExplanation: "Lost Explanation",
     };
     for (const [key, label] of Object.entries(fieldMap)) {
       if ((data as any)[key] !== undefined) {
@@ -1031,15 +1111,42 @@ export const enquiryService = {
     agencyId: string,
     followUpId: string,
     data: UpdateFollowUpInput,
-    actor?: { userId?: string; userName?: string; role?: string }
+    actor?: { userId?: string; userName?: string; role?: string },
+    expectedEnquiryId?: string
   ): Promise<EnquiryFollowUp> {
     const followUp = await prisma.enquiryFollowUp.findFirst({
-      where: { id: followUpId, agencyId, archivedAt: null },
+      where: {
+        id: followUpId,
+        agencyId,
+        ...(expectedEnquiryId ? { enquiryId: expectedEnquiryId } : {}),
+        archivedAt: null,
+        enquiry: { archivedAt: null },
+      },
     });
 
     if (!followUp) {
-      throw new Error("Follow-up not found.");
+      throw new NotFoundError("Follow-up not found.");
     }
+
+    const syncNextFollowUpAt = async (enquiryId: string) => {
+      if (typeof prisma.enquiryFollowUp?.findFirst !== "function" || typeof prisma.enquiry?.update !== "function") {
+        return;
+      }
+      const nextPending = await prisma.enquiryFollowUp.findFirst({
+        where: {
+          agencyId,
+          enquiryId,
+          archivedAt: null,
+          status: FollowUpStatus.PENDING,
+        },
+        orderBy: { scheduledAt: "asc" },
+        select: { scheduledAt: true },
+      });
+      await prisma.enquiry.update({
+        where: { id: enquiryId },
+        data: { nextFollowUpAt: nextPending?.scheduledAt ?? null },
+      });
+    };
 
     if (data.outcome && !isValidOutcomeFormat(data.outcome)) {
       throw new ValidationError(
@@ -1083,6 +1190,8 @@ export const enquiryService = {
         where: { id: followUpId },
       }))!;
 
+      await syncNextFollowUpAt(followUp.enquiryId);
+
       await agencyAuditService.logEvent({
         agencyId,
         actorUserId: actor?.userId || "SYSTEM",
@@ -1119,6 +1228,24 @@ export const enquiryService = {
       data: updateData,
     });
 
+    await syncNextFollowUpAt(followUp.enquiryId);
+
+    if (actor?.userId || actor?.userName) {
+      await agencyAuditService.logEvent({
+        agencyId,
+        actorUserId: actor?.userId || "SYSTEM",
+        action: "FOLLOW_UP_UPDATED",
+        entityType: "ENQUIRY",
+        entityId: followUp.enquiryId,
+        metadata: {
+          actorName: actor?.userName || "Team Member",
+          actorRole: actor?.role,
+          followUpId,
+          summary: `${updated.type} follow-up updated`,
+        },
+      }).catch(() => {});
+    }
+
     return {
       ...updated,
       notes: stripIdempotencyMarker(updated.notes) || null,
@@ -1131,20 +1258,44 @@ export const enquiryService = {
   async deleteFollowUp(
     agencyId: string,
     followUpId: string,
-    actor?: { userId?: string; userName?: string; role?: string }
+    actor?: { userId?: string; userName?: string; role?: string },
+    expectedEnquiryId?: string
   ): Promise<EnquiryFollowUp> {
     const followUp = await prisma.enquiryFollowUp.findFirst({
-      where: { id: followUpId, agencyId, archivedAt: null },
+      where: {
+        id: followUpId,
+        agencyId,
+        ...(expectedEnquiryId ? { enquiryId: expectedEnquiryId } : {}),
+        archivedAt: null,
+        enquiry: { archivedAt: null },
+      },
     });
 
     if (!followUp) {
-      throw new Error("Follow-up not found.");
+      throw new NotFoundError("Follow-up not found.");
     }
 
     const archived = await prisma.enquiryFollowUp.update({
       where: { id: followUpId },
       data: { archivedAt: new Date() },
     });
+
+    if (typeof prisma.enquiryFollowUp?.findFirst === "function" && typeof prisma.enquiry?.update === "function") {
+      const nextPending = await prisma.enquiryFollowUp.findFirst({
+        where: {
+          agencyId,
+          enquiryId: followUp.enquiryId,
+          archivedAt: null,
+          status: FollowUpStatus.PENDING,
+        },
+        orderBy: { scheduledAt: "asc" },
+        select: { scheduledAt: true },
+      });
+      await prisma.enquiry.update({
+        where: { id: followUp.enquiryId },
+        data: { nextFollowUpAt: nextPending?.scheduledAt ?? null },
+      });
+    }
 
     await agencyAuditService.logEvent({
       agencyId,
@@ -1220,8 +1371,41 @@ export const enquiryService = {
   async checkDuplicateEnquiry(
     agencyId: string,
     query: CheckDuplicateEnquiryQuery
-  ): Promise<{ hasDuplicate: boolean; duplicate?: EnquiryWithRelations | null }> {
+  ): Promise<{
+    hasDuplicate: boolean;
+    duplicate: EnquiryWithRelations | null;
+    duplicates: EnquiryWithRelations[];
+    matchCount: number;
+  }> {
     const { customerId, destination, startDate, endDate, excludeId } = query;
+
+    const dateFilter: Prisma.EnquiryWhereInput | undefined =
+      startDate && endDate
+        ? {
+            OR: [
+              { startDate: null },
+              { endDate: null },
+              {
+                startDate: { lte: new Date(endDate) },
+                endDate: { gte: new Date(startDate) },
+              },
+            ],
+          }
+        : startDate
+        ? {
+            OR: [
+              { endDate: null },
+              { endDate: { gte: new Date(startDate) } },
+            ],
+          }
+        : endDate
+        ? {
+            OR: [
+              { startDate: null },
+              { startDate: { lte: new Date(endDate) } },
+            ],
+          }
+        : undefined;
 
     const where: Prisma.EnquiryWhereInput = {
       agencyId,
@@ -1238,16 +1422,11 @@ export const enquiryService = {
         ],
       },
       ...(excludeId ? { id: { not: excludeId } } : {}),
-      ...(destination ? { destination: { equals: destination, mode: "insensitive" } } : {}),
-      ...(startDate && endDate
-        ? {
-            startDate: { lte: new Date(endDate) },
-            endDate: { gte: new Date(startDate) },
-          }
-        : {}),
+      ...(destination ? { destination: { contains: destination, mode: "insensitive" } } : {}),
+      ...(dateFilter ? dateFilter : {}),
     };
 
-    const duplicate = await prisma.enquiry.findFirst({
+    const duplicates = await prisma.enquiry.findMany({
       where,
       include: {
         customer: {
@@ -1261,11 +1440,16 @@ export const enquiryService = {
         followUps: true,
       },
       orderBy: { createdAt: "desc" },
+      take: 5,
     });
 
+    const duplicate = duplicates[0] ?? null;
+
     return {
-      hasDuplicate: Boolean(duplicate),
+      hasDuplicate: duplicates.length > 0,
       duplicate: duplicate as EnquiryWithRelations | null,
+      duplicates: duplicates as EnquiryWithRelations[],
+      matchCount: duplicates.length,
     };
   },
 
@@ -1323,8 +1507,26 @@ export const enquiryService = {
       }
     }
 
-    if (data.convertedTripId) updateData.convertedTrip = { connect: { id: data.convertedTripId } };
-    if (data.convertedQuotationId) updateData.convertedQuotation = { connect: { id: data.convertedQuotationId } };
+    if (data.convertedTripId) {
+      const targetTrip = await prisma.trip.findFirst({
+        where: { id: data.convertedTripId, agencyId, archivedAt: null },
+        select: { id: true },
+      });
+      if (!targetTrip) {
+        throw new ValidationError("Target trip not found or does not belong to your agency.");
+      }
+      updateData.convertedTrip = { connect: { id: data.convertedTripId } };
+    }
+    if (data.convertedQuotationId) {
+      const targetQuotation = await prisma.quotation.findFirst({
+        where: { id: data.convertedQuotationId, agencyId, archivedAt: null },
+        select: { id: true },
+      });
+      if (!targetQuotation) {
+        throw new ValidationError("Target quotation not found or does not belong to your agency.");
+      }
+      updateData.convertedQuotation = { connect: { id: data.convertedQuotationId } };
+    }
 
     if (data.notes) {
       const existingNotes = enquiry.notes ? `${enquiry.notes}\n` : "";
@@ -1696,7 +1898,11 @@ export const enquiryService = {
   /**
    * Get comprehensive CRM Dashboard statistics
    */
-  async getCrmDashboardStats(agencyId: string): Promise<CrmDashboardStats> {
+  async getCrmDashboardStats(
+    agencyId: string,
+    options?: { includeFollowUps?: boolean }
+  ): Promise<CrmDashboardStats> {
+    const includeFollowUps = options?.includeFollowUps !== false;
     const [enquiries, followUpSummary] = await Promise.all([
       prisma.enquiry.findMany({
         where: { agencyId, archivedAt: null },
@@ -1707,7 +1913,15 @@ export const enquiryService = {
           budget: true,
         },
       }),
-      followUpService.getFollowUpSummary(agencyId),
+      includeFollowUps
+        ? followUpService.getFollowUpSummary(agencyId)
+        : Promise.resolve({
+            overdueCount: 0,
+            todayCount: 0,
+            upcomingCount: 0,
+            completedCount: 0,
+            totalPending: 0,
+          }),
     ]);
 
     const pipelineSummary: Record<string, { count: number; totalBudget: number }> = {
