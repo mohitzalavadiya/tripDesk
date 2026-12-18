@@ -90,7 +90,12 @@ export default function DashboardPage() {
   }, []);
 
   const greeting = React.useMemo(() => {
-    const hour = new Date().getHours();
+    const hourStr = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      hour12: false,
+    }).format(new Date());
+    const hour = Number.parseInt(hourStr, 10) % 24;
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
