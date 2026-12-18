@@ -3,6 +3,7 @@
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 
 import { useAuth } from "@/context/auth-context";
+import { AccommodationBuilder } from "@/components/quotation/accommodation-builder";
 
 import { QuotationStatusBadge } from "@/app/(dashboard)/quotations/page";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -1739,7 +1740,7 @@ export default function TripDetailPage() {
 
         {/* TAB 2: TRAVELERS */}
         {activeTab === "travelers" && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
               <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-sm">Travelers & Passenger Manifest</h3>
@@ -1846,116 +1847,26 @@ export default function TripDetailPage() {
 
         {/* TAB 4: HOTELS (Real PostgreSQL Trip-Hotel Integration) */}
         {activeTab === "hotels" && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-              <div className="min-w-0">
-                <h3 className="font-bold text-slate-900 text-sm">Accommodation & Hotel Reservations</h3>
-                <p className="text-xs text-slate-500">
-                  Assign contracted agency hotels, room categories, check-in dates, and meal plans.
-                </p>
-              </div>
-
-              <Button
-                onClick={handleOpenAddHotel}
-                disabled={isReadOnly}
-                className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9 px-4 cursor-pointer shadow-xs disabled:opacity-50 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5 mr-1 shrink-0" /> Add Hotel
-              </Button>
-            </div>
-
-            {tripHotels.length === 0 ? (
-              <EmptyState
-                icon={HotelIcon}
-                title="No hotel reservations attached"
-                description="Assign hotel properties from your agency inventory to this trip for room booking and voucher creation."
-                actionText="Add Hotel Reservation"
-                onAction={handleOpenAddHotel}
-              />
-            ) : (
-              <div className="space-y-4">
-                {tripHotels.map((th) => (
-                  <div
-                    key={th.id}
-                    className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3 hover:shadow-xs transition-all"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2.5">
-                      <div className="space-y-0.5 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-md uppercase shrink-0 whitespace-nowrap">
-                            {th.roomType}
-                          </span>
-                          <h4 className="font-bold text-slate-900 text-sm leading-snug break-words">{th.hotel?.name || "Contracted Hotel"}</h4>
-                          {th.tripDestination && (
-                            <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 shrink-0 whitespace-nowrap">
-                              <MapPin className="h-2.5 w-2.5 shrink-0" /> Leg {th.tripDestination.sequence}: {th.tripDestination.destination?.name}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1 mt-0.5">
-                          <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
-                          Check-in: {formatDateDisplay(th.checkIn)} → Check-out: {formatDateDisplay(th.checkOut)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          onClick={() => handleOpenEditHotel(th)}
-                          disabled={isReadOnly}
-                          className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <Edit2 className="h-3 w-3" /> Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteTripHotel(th.id, th.hotel?.name || "Hotel")}
-                          disabled={isReadOnly}
-                          className="p-1.5 rounded-md border border-slate-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3 w-3" /> Remove
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-slate-600 pt-1">
-                      <div>
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Rooms</span>
-                        <strong className="text-slate-800">{th.rooms} Room(s)</strong>
-                      </div>
-                      {th.mealPlan && (
-                        <div>
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Meal Plan</span>
-                          <span className="text-slate-800 font-medium">{th.mealPlan}</span>
-                        </div>
-                      )}
-                      {th.nightlyRate !== null && th.nightlyRate !== undefined && (
-                        <div>
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Nightly Rate</span>
-                          <span className="text-slate-800 font-medium">₹{Number(th.nightlyRate)} / night</span>
-                        </div>
-                      )}
-                      {th.totalAmount !== null && th.totalAmount !== undefined && (
-                        <div>
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Tariff</span>
-                          <strong className="text-slate-900 font-bold">₹{Number(th.totalAmount)}</strong>
-                        </div>
-                      )}
-                    </div>
-
-                    {th.notes && (
-                      <p className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100 break-words">
-                        {th.notes}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
+            <AccommodationBuilder
+              tripId={id}
+              tripStartDate={trip.startDate}
+              tripEndDate={trip.endDate}
+              tripDestinations={tripDestinations.map((td) => ({
+                id: td.destinationId,
+                name: td.destination.name,
+              }))}
+              tripHotels={tripHotels}
+              canEdit={!isReadOnly}
+              canViewMargins={isAgencyOwner || hasStaffPermission("FINANCE", "commercialMargins")}
+              onRefresh={fetchTripDetails}
+            />
           </div>
         )}
 
         {/* TAB 5: VEHICLES (Real PostgreSQL Trip-Vehicle Integration) */}
         {activeTab === "vehicles" && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
               <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-sm">Transportation & Vehicle Assignments</h3>
@@ -2096,7 +2007,7 @@ export default function TripDetailPage() {
 
         {/* TAB 6: ACTIVITIES (Real PostgreSQL Trip-Activity Integration) */}
         {activeTab === "activities" && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
               <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-sm">Sightseeing & Activity Passes</h3>
@@ -2182,7 +2093,7 @@ export default function TripDetailPage() {
 
         {/* TAB 7: COSTING */}
         {activeTab === "costing" && canViewCosting && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
             <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
                 <div className="flex items-start gap-3.5">
@@ -2269,7 +2180,7 @@ export default function TripDetailPage() {
 
         {/* TAB 8: QUOTATIONS */}
         {activeTab === "quotation" && (
-          <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto w-full">
+          <div className="space-y-6 animate-in fade-in duration-150 w-full">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
               <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-sm">

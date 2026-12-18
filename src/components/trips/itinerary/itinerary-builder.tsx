@@ -717,7 +717,7 @@ export function ItineraryBuilder({
       onDragCancel={handleDragCancel}
       onDragEnd={handleDragEnd}
     >
-      <div className="space-y-6 max-w-4xl mx-auto w-full select-none">
+      <div className="space-y-6 w-full select-none">
         {/* Header Card */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-5 rounded-xl border border-slate-200 shadow-2xs">
           <div className="min-w-0 space-y-1">
