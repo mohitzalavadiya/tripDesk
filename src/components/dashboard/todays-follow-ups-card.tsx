@@ -70,10 +70,14 @@ const STAGE_LABELS: Record<string, string> = {
   NEW: "New Lead",
   CONTACTED: "Contacted",
   QUALIFIED: "Qualified",
+  FOLLOW_UP: "Follow Up",
+  QUOTATION_SENT: "Quote Sent",
   PROPOSAL_SENT: "Proposal Sent",
   NEGOTIATION: "Negotiation",
+  CONVERTED: "Converted",
   WON: "Won",
   LOST: "Lost",
+  CANCELLED: "Cancelled",
 };
 
 export function TodaysFollowUpsCard({
@@ -435,6 +439,38 @@ export function TodaysFollowUpsCard({
           })}
         </div>
       )}
+
+      {displayedItems.length > 0 &&
+        (() => {
+          const scopeTotal =
+            filterScope === "overdue"
+              ? overdueCount
+              : filterScope === "today"
+              ? dueTodayCount
+              : totalActionable;
+          if (scopeTotal <= displayedItems.length) return null;
+          const targetHref =
+            filterScope === "overdue"
+              ? "/follow-ups?scope=overdue"
+              : filterScope === "today"
+              ? "/follow-ups?scope=today"
+              : "/follow-ups";
+          return (
+            <div className="pt-2 border-t border-slate-100 flex flex-col xs:flex-row sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+              <span>
+                Showing <span className="font-semibold text-slate-900">{displayedItems.length}</span> of{" "}
+                <span className="font-semibold text-slate-900">{scopeTotal}</span> actionable follow-ups
+              </span>
+              <Link
+                href={targetHref}
+                className="font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1"
+              >
+                <span>View all in Follow-ups</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          );
+        })()}
     </div>
   );
 }

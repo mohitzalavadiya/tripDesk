@@ -48,13 +48,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
 /**
  * PUT /api/team/members/[id]/permissions
- * Updates a staff member's permissions with audit log tracking.
- * Requires Agency Owner or delegated TEAM: UPDATE access (self-modification always blocked).
+ * Updates a staff member's permissions with audit log tracking and anti-escalation checks.
+ * Requires Agency Owner or delegated TEAM: managePermissions access (self-modification always blocked).
  */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const context = await requireWriteAccess();
-    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "TEAM", "UPDATE");
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "TEAM",
+      "managePermissions",
+      "You do not have permission to manage staff permissions."
+    );
     const { id: targetUserId } = await params;
     const body = await validateJson(updatePermissionsSchema, request);
 
@@ -66,7 +73,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       targetUserId,
       context.dbUser.id,
       body.permissions as StaffPermissionsProfileMap,
-      { ipAddress: clientIp, userAgent }
+      { ipAddress: clientIp, userAgent, actorRole: context.dbUser.role }
     );
 
     return apiSuccess({ permissions: updated });
@@ -77,13 +84,20 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
 /**
  * POST /api/team/members/[id]/permissions
- * Resets a staff member's permissions to default.
- * Requires Agency Owner or delegated TEAM: UPDATE access (self-modification always blocked).
+ * Resets a staff member's permissions to default within the actor's authority.
+ * Requires Agency Owner or delegated TEAM: managePermissions access (self-modification always blocked).
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const context = await requireWriteAccess();
-    await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "TEAM", "UPDATE");
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "TEAM",
+      "managePermissions",
+      "You do not have permission to reset staff permissions."
+    );
     const { id: targetUserId } = await params;
 
     const clientIp = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip");
@@ -93,7 +107,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       context.agencyId,
       targetUserId,
       context.dbUser.id,
-      { ipAddress: clientIp, userAgent }
+      { ipAddress: clientIp, userAgent, actorRole: context.dbUser.role }
     );
 
     return apiSuccess({ permissions: reset, message: "Permissions reset to standard defaults." });

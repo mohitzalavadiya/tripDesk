@@ -83,6 +83,8 @@ export const followUpClient = {
     if (params?.enquiryId) searchParams.set("enquiryId", params.enquiryId);
     if (params?.customerId) searchParams.set("customerId", params.customerId);
     if (params?.assignedToUserId) searchParams.set("assignedToUserId", params.assignedToUserId);
+    if (params?.assignedTo) searchParams.set("assignedTo", params.assignedTo);
+    if (params?.assigneeScope) searchParams.set("assigneeScope", params.assigneeScope);
     if (params?.startDate) searchParams.set("startDate", params.startDate);
     if (params?.endDate) searchParams.set("endDate", params.endDate);
     if (params?.sortBy) searchParams.set("sortBy", params.sortBy);
@@ -107,6 +109,8 @@ export const followUpClient = {
     priority?: EnquiryPriority;
     search?: string;
     assignedToUserId?: string;
+    assignedTo?: string;
+    assigneeScope?: "all" | "my";
     startDate?: string;
     endDate?: string;
   }): Promise<SingleResponse<FollowUpSummaryStats>> {
@@ -115,6 +119,8 @@ export const followUpClient = {
     if (params?.priority) searchParams.set("priority", params.priority);
     if (params?.search) searchParams.set("search", params.search);
     if (params?.assignedToUserId) searchParams.set("assignedToUserId", params.assignedToUserId);
+    if (params?.assignedTo) searchParams.set("assignedTo", params.assignedTo);
+    if (params?.assigneeScope) searchParams.set("assigneeScope", params.assigneeScope);
     if (params?.startDate) searchParams.set("startDate", params.startDate);
     if (params?.endDate) searchParams.set("endDate", params.endDate);
 

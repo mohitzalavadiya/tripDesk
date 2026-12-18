@@ -1,8 +1,21 @@
-import { GstTreatment,QuotationStatus,TaxMode } from "@prisma/client";
+import { GstTreatment,PackageOptionType,QuotationStatus,TaxMode } from "@prisma/client";
 import { z } from "zod";
 
-export const quotationTierSchema = z.enum(["Deluxe", "Ultra Deluxe", "Premium"]);
+export const quotationTierSchema = z.enum(["Deluxe", "Premium", "Luxury", "Ultra Deluxe"]);
 export type QuotationTier = z.infer<typeof quotationTierSchema>;
+
+export const packageOptionTypeSchema = z.nativeEnum(PackageOptionType);
+export type PackageOptionTypeInput = z.infer<typeof packageOptionTypeSchema>;
+
+export const upsertPackageOptionSchema = z.object({
+  packageType: packageOptionTypeSchema,
+  title: z.string().trim().max(160).optional().nullable(),
+  description: z.string().trim().max(1000).optional().nullable(),
+  tripHotelIds: z.array(z.string().min(1)).optional(),
+  tripVehicleIds: z.array(z.string().min(1)).optional(),
+  tripActivityIds: z.array(z.string().min(1)).optional(),
+});
+export type UpsertPackageOptionInput = z.infer<typeof upsertPackageOptionSchema>;
 
 /**
  * Zod schema for creating a new Quotation
@@ -129,6 +142,7 @@ export type GenerateTripQuotationInput = z.infer<typeof generateTripQuotationSch
  */
 export const acceptQuotationSchema = z.object({
   version: z.coerce.number().int().positive("Quotation version is required"),
+  packageOptionId: z.string().trim().min(1).optional().nullable(),
   customerName: z.string().trim().min(1).max(200).optional(),
   customerEmail: z.string().trim().email().optional().nullable(),
   customerPhone: z.string().trim().max(30).optional().nullable(),

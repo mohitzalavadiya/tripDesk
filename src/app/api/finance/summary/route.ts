@@ -5,7 +5,9 @@ import {
   enforceStaffPermission,
   validateQueryParams,
 } from "@/lib/api";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { financeService } from "@/lib/services/finance-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { financeFilterSchema } from "@/lib/validation/finance-schema";
 import { NextRequest } from "next/server";
 
@@ -28,8 +30,9 @@ export async function GET(request: NextRequest) {
     const query = validateQueryParams(financeFilterSchema, request.nextUrl.searchParams);
 
     const summary = await financeService.getFinanceDashboard(context.agencyId, query);
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, context.agencyId, context.dbUser.id);
 
-    return apiSuccess(summary);
+    return apiSuccess(redactStaffFinancialsGranular(summary, caps));
   } catch (error) {
     return handleApiError(error);
   }

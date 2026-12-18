@@ -259,6 +259,8 @@ export interface CRMAndFollowUpAnalytics {
   uncontactedLeadsCount: number;
   staleLeadsCount?: number;
   urgentEnquiriesCount?: number;
+  hasMoreDueToday?: boolean;
+  hasMoreOverdue?: boolean;
   dueTodayFollowUps: CRMUpcomingFollowUpItem[];
   overdueFollowUps: CRMUpcomingFollowUpItem[];
 }
@@ -545,6 +547,7 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { gte: todayStart, lte: todayEnd },
+          enquiry: { archivedAt: null },
         },
       }),
       // 15. Overdue Follow-ups
@@ -554,6 +557,7 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { lt: todayStart },
+          enquiry: { archivedAt: null },
         },
       }),
       // 16. Leads Without Next Action
@@ -562,7 +566,7 @@ export const dashboardService = {
           agencyId,
           archivedAt: null,
           status: { in: [EnquiryStatus.NEW, EnquiryStatus.CONTACTED, EnquiryStatus.QUALIFIED] },
-          followUps: { none: { status: FollowUpStatus.PENDING } },
+          followUps: { none: { status: FollowUpStatus.PENDING, archivedAt: null } },
         },
       }),
 
@@ -1360,9 +1364,10 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { gte: todayStart, lte: todayEnd },
+          enquiry: { archivedAt: null },
         },
         orderBy: { scheduledAt: "asc" },
-        take: 10,
+        take: 25,
         include: {
           enquiry: {
             select: {
@@ -1381,9 +1386,10 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { lt: todayStart },
+          enquiry: { archivedAt: null },
         },
         orderBy: { scheduledAt: "asc" },
-        take: 10,
+        take: 25,
         include: {
           enquiry: {
             select: {
@@ -1402,6 +1408,7 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { gte: todayStart, lte: todayEnd },
+          enquiry: { archivedAt: null },
         },
       }),
       prisma.enquiryFollowUp.count({
@@ -1410,6 +1417,7 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { lt: todayStart },
+          enquiry: { archivedAt: null },
         },
       }),
       prisma.enquiryFollowUp.count({
@@ -1418,6 +1426,7 @@ export const dashboardService = {
           archivedAt: null,
           status: FollowUpStatus.PENDING,
           scheduledAt: { gt: todayEnd },
+          enquiry: { archivedAt: null },
         },
       }),
       prisma.enquiry.count({
@@ -1425,7 +1434,7 @@ export const dashboardService = {
           agencyId,
           archivedAt: null,
           status: { in: [EnquiryStatus.NEW, EnquiryStatus.CONTACTED] },
-          followUps: { none: { status: FollowUpStatus.PENDING } },
+          followUps: { none: { status: FollowUpStatus.PENDING, archivedAt: null } },
         },
       }),
       prisma.enquiry.count({
@@ -1477,6 +1486,8 @@ export const dashboardService = {
       uncontactedLeadsCount: uncontactedCount,
       staleLeadsCount,
       urgentEnquiriesCount,
+      hasMoreDueToday: dueTodayCount > dueToday.length,
+      hasMoreOverdue: overdueCount > overdue.length,
       dueTodayFollowUps: dueToday.map((f) => mapFollowUp(f, false)),
       overdueFollowUps: overdue.map((f) => mapFollowUp(f, true)),
     };

@@ -48,7 +48,16 @@ const EXPORT_CSV_LABELS: Record<string, string> = {
 };
 
 export default function ReportsPage() {
-  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+  const { isLoading, isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4">
+        <div className="h-8 w-56 rounded-lg bg-slate-100 animate-pulse" />
+        <div className="h-40 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    );
+  }
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("REPORTS", "view"))) {
     return (
@@ -61,6 +70,15 @@ export default function ReportsPage() {
       </div>
     );
   }
+
+  return <ReportsPageContent />;
+}
+
+function ReportsPageContent() {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canExportReports = isAgencyOwner || hasStaffPermission("REPORTS", "export");
+  const canViewMargins = isAgencyOwner || hasStaffPermission("FINANCE", "commercialMargins");
+  const canViewPayables = isAgencyOwner || hasStaffPermission("FINANCE", "supplierDisbursements");
 
   const { isFeatureAllowed, loading: subLoading } = useSubscription();
   const isAllowed = isFeatureAllowed("REPORTS_ANALYTICS");
@@ -128,25 +146,39 @@ export default function ReportsPage() {
 
   const kpis = reportData?.kpis;
 
-  // Compute graph scale
+  // Compute signed graph scale (supports negative booking-attributed grossProfit)
   const timeSeries = reportData?.revenueTrend || [];
   const rawMax = Math.max(
-    ...timeSeries.map((d) => Math.max(d.collectedAmount, d.bookingValue, d.grossProfit)),
+    ...timeSeries.map((d) =>
+      Math.max(d.collectedAmount, d.bookingValue, canViewMargins ? d.grossProfit : 0)
+    ),
     100000
   );
   const maxAmount = Math.ceil(rawMax / 100000) * 100000;
-  const yAxisTicks = [
-    maxAmount,
-    Math.round(maxAmount * 0.75),
-    Math.round(maxAmount * 0.5),
-    Math.round(maxAmount * 0.25),
-    0,
-  ];
+  const rawMin = canViewMargins
+    ? Math.min(...timeSeries.map((d) => d.grossProfit), 0)
+    : 0;
+  const minAbs = rawMin < 0 ? Math.ceil(Math.abs(rawMin) / 10000) * 10000 : 0;
+  const hasNegativeProfit = minAbs > 0;
+  const totalSpan = maxAmount + minAbs;
+  const positiveRegionPct = totalSpan > 0 ? (maxAmount / totalSpan) * 100 : 100;
+  const negativeRegionPct = totalSpan > 0 ? (minAbs / totalSpan) * 100 : 0;
+  const yAxisTicks = hasNegativeProfit
+    ? [maxAmount, Math.round(maxAmount * 0.5), 0, -minAbs]
+    : [
+        maxAmount,
+        Math.round(maxAmount * 0.75),
+        Math.round(maxAmount * 0.5),
+        Math.round(maxAmount * 0.25),
+        0,
+      ];
 
   const formatShortRupees = (val: number) => {
-    if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)}Cr`;
-    if (val >= 100000) return `₹${(val / 100000).toFixed(2)}L`;
-    return `₹${val.toLocaleString("en-IN")}`;
+    const sign = val < 0 ? "-" : "";
+    const abs = Math.abs(val);
+    if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
+    if (abs >= 100000) return `${sign}₹${(abs / 100000).toFixed(2)}L`;
+    return `${sign}₹${abs.toLocaleString("en-IN")}`;
   };
 
   if (subLoading) {
@@ -190,20 +222,24 @@ export default function ReportsPage() {
           title="Agency BI & Accounting Reports"
           description="Real-time executive telemetry, sales conversion, profit margins, receivables, and vendor liabilities."
           breadcrumbs={[{ label: "Reports" }]}
-          primaryAction={{
-            label: "Export PDF",
-            onClick: () => {
-              window.open(
-                reportingClient.getPdfUrl({
-                  preset,
-                  startDate: preset === "CUSTOM_RANGE" ? customStart : undefined,
-                  endDate: preset === "CUSTOM_RANGE" ? customEnd : undefined,
-                }),
-                "_blank"
-              );
-            },
-            icon: FileText,
-          }}
+          primaryAction={
+            canExportReports
+              ? {
+                  label: "Export PDF",
+                  onClick: () => {
+                    window.open(
+                      reportingClient.getPdfUrl({
+                        preset,
+                        startDate: preset === "CUSTOM_RANGE" ? customStart : undefined,
+                        endDate: preset === "CUSTOM_RANGE" ? customEnd : undefined,
+                      }),
+                      "_blank"
+                    );
+                  },
+                  icon: FileText,
+                }
+              : undefined
+          }
           secondaryActions={[
             {
               label: loading ? "Refreshing..." : "Refresh",
@@ -223,36 +259,38 @@ export default function ReportsPage() {
             </div>
 
             {/* Export CSV Dropdown */}
-            <Select
-              onValueChange={(val) => {
-                if (val) {
-                  window.open(
-                    reportingClient.getExportUrl(
-                      {
-                        preset,
-                        startDate: preset === "CUSTOM_RANGE" ? customStart : undefined,
-                        endDate: preset === "CUSTOM_RANGE" ? customEnd : undefined,
-                      },
-                      val as ReportType
-                    ),
-                    "_blank"
-                  );
-                }
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs font-semibold bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800 rounded-xl w-[140px] focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 shadow-2xs">
-                <FileSpreadsheet className="h-3.5 w-3.5 mr-1 text-emerald-600" />
-                <SelectValue placeholder="Export CSV">
-                  {(val) => EXPORT_CSV_LABELS[val] ?? "Export CSV"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="OVERVIEW">Overview CSV</SelectItem>
-                <SelectItem value="RECEIVABLES">Receivables CSV</SelectItem>
-                <SelectItem value="PAYABLES">Payables CSV</SelectItem>
-                <SelectItem value="DESTINATIONS">Destinations CSV</SelectItem>
-              </SelectContent>
-            </Select>
+            {canExportReports && (
+              <Select
+                onValueChange={(val) => {
+                  if (val) {
+                    window.open(
+                      reportingClient.getExportUrl(
+                        {
+                          preset,
+                          startDate: preset === "CUSTOM_RANGE" ? customStart : undefined,
+                          endDate: preset === "CUSTOM_RANGE" ? customEnd : undefined,
+                        },
+                        val as ReportType
+                      ),
+                      "_blank"
+                    );
+                  }
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs font-semibold bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800 rounded-xl w-[140px] focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 shadow-2xs">
+                  <FileSpreadsheet className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+                  <SelectValue placeholder="Export CSV">
+                    {(val) => EXPORT_CSV_LABELS[val] ?? "Export CSV"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
+                  <SelectItem value="OVERVIEW">Overview CSV</SelectItem>
+                  <SelectItem value="RECEIVABLES">Receivables CSV</SelectItem>
+                  {canViewPayables && <SelectItem value="PAYABLES">Payables CSV</SelectItem>}
+                  <SelectItem value="DESTINATIONS">Destinations CSV</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -383,20 +421,23 @@ export default function ReportsPage() {
           </div>
 
           {/* 4. Gross Profit & Margin */}
+          {canViewMargins && (
           <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-1 min-w-0">
             <div className="flex items-center justify-between text-purple-600 gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Gross Profit</span>
               <PieChart className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-purple-500 shrink-0" />
             </div>
-            <p className="text-base min-[380px]:text-lg sm:text-xl lg:text-2xl font-black text-purple-700 tracking-tight truncate" title={formatCurrency(kpis?.grossProfit || 0)}>
+            <p className={`text-base min-[380px]:text-lg sm:text-xl lg:text-2xl font-black tracking-tight truncate ${(kpis?.grossProfit || 0) < 0 ? "text-rose-600" : "text-purple-700"}`} title={formatCurrency(kpis?.grossProfit || 0)}>
               {loading ? "..." : formatCurrency(kpis?.grossProfit || 0)}
             </p>
             <p className="text-[10px] sm:text-[11px] text-purple-600 font-semibold truncate">
               {kpis?.grossMarginPercent || 0}% profit margin
             </p>
           </div>
+          )}
 
           {/* 5. Supplier Payables */}
+          {canViewPayables && (
           <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-1 min-w-0">
             <div className="flex items-center justify-between text-rose-600 gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Payables</span>
@@ -409,6 +450,7 @@ export default function ReportsPage() {
               of {formatCurrency(kpis?.supplierPayables || 0)} total
             </p>
           </div>
+          )}
 
           {/* 6. CRM Conversion Rate */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-1 min-w-0">
@@ -429,11 +471,13 @@ export default function ReportsPage() {
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none flex-nowrap pb-1 border-b border-slate-200/80">
           {[
             { id: "OVERVIEW", label: "Executive Overview", icon: Layers },
-            { id: "REVENUE", label: "Revenue & Profit", icon: TrendingUp },
+            { id: "REVENUE", label: "Revenue & Collections", icon: TrendingUp },
             { id: "CRM", label: "CRM & Funnel", icon: Users },
             { id: "DESTINATIONS", label: "Destinations", icon: MapPin },
             { id: "RECEIVABLES", label: "Customer Receivables", icon: CreditCard },
-            { id: "PAYABLES", label: "Supplier Payables", icon: Building2 },
+            ...(canViewPayables
+              ? [{ id: "PAYABLES", label: "Supplier Payables", icon: Building2 }]
+              : []),
             { id: "CUSTOMERS", label: "Customer Retention", icon: CheckCircle2 },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -464,10 +508,14 @@ export default function ReportsPage() {
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>Revenue, Collections & Profit Trajectory</span>
+                    <span>
+                      {canViewMargins ? "Revenue, Collections & Profit Trajectory" : "Revenue & Collections Trajectory"}
+                    </span>
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Gross booking volume, real customer cash collections, and estimated gross profit.
+                    {canViewMargins
+                      ? "Gross booking volume, real customer cash collections, and booking-attributed gross profit."
+                      : "Gross booking volume and real customer cash collections."}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 sm:gap-4 text-xs font-bold flex-wrap">
@@ -477,9 +525,11 @@ export default function ReportsPage() {
                   <div className="flex items-center gap-1.5 text-emerald-700">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" /> Collections
                   </div>
-                  <div className="flex items-center gap-1.5 text-purple-700">
-                    <span className="h-2.5 w-2.5 rounded-full bg-purple-500 shrink-0" /> Profit
-                  </div>
+                  {canViewMargins && (
+                    <div className="flex items-center gap-1.5 text-purple-700">
+                      <span className="h-2.5 w-2.5 rounded-full bg-purple-500 shrink-0" /> Profit / Loss
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -496,30 +546,62 @@ export default function ReportsPage() {
                     ))}
                   </div>
                   <div className="flex-1 h-full relative border-l border-b border-slate-100 min-w-0">
-                    <div className="absolute inset-0 flex items-end justify-around px-0.5 sm:px-1 pt-4">
+                    {hasNegativeProfit && (
+                      <div
+                        className="absolute left-0 right-0 border-t border-dashed border-slate-300 pointer-events-none"
+                        style={{ top: `${positiveRegionPct}%` }}
+                      />
+                    )}
+                    <div className="absolute inset-0 flex items-stretch justify-around px-0.5 sm:px-1 pt-4">
                       {timeSeries.map((point) => {
-                        const bH = maxAmount > 0 ? (point.bookingValue / maxAmount) * 100 : 0;
-                        const cH = maxAmount > 0 ? (point.collectedAmount / maxAmount) * 100 : 0;
-                        const pH = maxAmount > 0 ? (point.grossProfit / maxAmount) * 100 : 0;
+                        const bH = maxAmount > 0 && point.bookingValue > 0 ? Math.max(3, (point.bookingValue / maxAmount) * 100) : 0;
+                        const cH = maxAmount > 0 && point.collectedAmount > 0 ? Math.max(3, (point.collectedAmount / maxAmount) * 100) : 0;
+                        const gp = canViewMargins ? (point.grossProfit ?? 0) : 0;
+                        const isNegGp = gp < 0;
+                        const pPosH = !isNegGp && gp > 0 && maxAmount > 0 ? Math.max(3, (gp / maxAmount) * 100) : 0;
+                        const pNegH = isNegGp && minAbs > 0 ? Math.max(4, (Math.abs(gp) / minAbs) * 100) : 0;
 
                         return (
                           <div
                             key={point.label}
-                            className="relative flex flex-col items-center h-full justify-end group px-0.5 sm:px-1 flex-1 max-w-[55px] cursor-pointer"
+                            className="relative flex flex-col items-center h-full group px-0.5 sm:px-1 flex-1 max-w-[55px] cursor-pointer"
+                            title={`${point.label} — Bookings: ${formatCurrency(point.bookingValue)} | Collected: ${formatCurrency(point.collectedAmount)}${canViewMargins ? ` | Profit: ${formatCurrency(gp)}` : ""}`}
                           >
-                            <div className="flex items-end gap-0.5 sm:gap-1 w-full justify-center">
+                            <div className="flex-1 w-full flex flex-col">
                               <div
-                                className="w-2 sm:w-2.5 bg-indigo-500 rounded-t-sm transition-all duration-300 group-hover:bg-indigo-600"
-                                style={{ height: `${Math.max(4, bH)}%` }}
-                              />
-                              <div
-                                className="w-2 sm:w-2.5 bg-emerald-500 rounded-t-sm transition-all duration-300 group-hover:bg-emerald-600"
-                                style={{ height: `${Math.max(4, cH)}%` }}
-                              />
-                              <div
-                                className="w-2 sm:w-2.5 bg-purple-500 rounded-t-sm transition-all duration-300 group-hover:bg-purple-600"
-                                style={{ height: `${Math.max(4, pH)}%` }}
-                              />
+                                className="flex items-end gap-0.5 sm:gap-1 w-full justify-center"
+                                style={{ height: `${positiveRegionPct}%` }}
+                              >
+                                <div
+                                  className="w-2 sm:w-2.5 bg-indigo-500 rounded-t-sm transition-all duration-300 group-hover:bg-indigo-600"
+                                  style={{ height: `${bH}%` }}
+                                />
+                                <div
+                                  className="w-2 sm:w-2.5 bg-emerald-500 rounded-t-sm transition-all duration-300 group-hover:bg-emerald-600"
+                                  style={{ height: `${cH}%` }}
+                                />
+                                {canViewMargins && (
+                                  <div
+                                    className="w-2 sm:w-2.5 bg-purple-500 rounded-t-sm transition-all duration-300 group-hover:bg-purple-600"
+                                    style={{ height: `${pPosH}%` }}
+                                  />
+                                )}
+                              </div>
+                              {hasNegativeProfit && (
+                                <div
+                                  className="flex items-start gap-0.5 sm:gap-1 w-full justify-center"
+                                  style={{ height: `${negativeRegionPct}%` }}
+                                >
+                                  <div className="w-2 sm:w-2.5" />
+                                  <div className="w-2 sm:w-2.5" />
+                                  {canViewMargins && (
+                                    <div
+                                      className="w-2 sm:w-2.5 bg-rose-500 rounded-b-sm transition-all duration-300 group-hover:bg-rose-600"
+                                      style={{ height: `${pNegH}%` }}
+                                    />
+                                  )}
+                                </div>
+                              )}
                             </div>
                             <span className="text-[9px] sm:text-[10px] text-slate-500 font-semibold mt-2 text-center whitespace-nowrap block truncate w-full" title={point.label}>
                               <span className="sm:hidden">{point.label.split(' ')[0]}</span>
@@ -597,9 +679,11 @@ export default function ReportsPage() {
                       </div>
                       <div className="text-right">
                         <p className="font-black text-slate-900">{formatCurrency(dest.revenue)}</p>
-                        <p className="text-[11px] text-emerald-600 font-semibold">
-                          {dest.marginPercent}% margin
-                        </p>
+                        {canViewMargins && (
+                          <p className="text-[11px] text-emerald-600 font-semibold">
+                            {dest.marginPercent}% margin
+                          </p>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -621,7 +705,7 @@ export default function ReportsPage() {
                     <th className="px-4 py-3">Bookings Count</th>
                     <th className="px-4 py-3">Gross Booking Value</th>
                     <th className="px-4 py-3">Collections Received</th>
-                    <th className="px-4 py-3">Est. Gross Profit</th>
+                    {canViewMargins && <th className="px-4 py-3">Gross Profit</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -631,7 +715,11 @@ export default function ReportsPage() {
                       <td className="px-4 py-3 text-slate-700">{row.bookingsCount}</td>
                       <td className="px-4 py-3 font-semibold text-indigo-700">{formatCurrency(row.bookingValue)}</td>
                       <td className="px-4 py-3 font-semibold text-emerald-700">{formatCurrency(row.collectedAmount)}</td>
-                      <td className="px-4 py-3 font-semibold text-purple-700">{formatCurrency(row.grossProfit)}</td>
+                      {canViewMargins && (
+                        <td className={`px-4 py-3 font-semibold ${(row.grossProfit ?? 0) < 0 ? "text-rose-600" : "text-purple-700"}`}>
+                          {formatCurrency(row.grossProfit ?? 0)}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -669,9 +757,9 @@ export default function ReportsPage() {
                     <th className="px-4 py-3">Trips Count</th>
                     <th className="px-4 py-3">Bookings</th>
                     <th className="px-4 py-3">Gross Revenue</th>
-                    <th className="px-4 py-3">Gross Profit</th>
+                    {canViewMargins && <th className="px-4 py-3">Gross Profit</th>}
                     <th className="px-4 py-3">Avg Booking Value</th>
-                    <th className="px-4 py-3">Profit Margin</th>
+                    {canViewMargins && <th className="px-4 py-3">Profit Margin</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -681,9 +769,13 @@ export default function ReportsPage() {
                       <td className="px-4 py-3 text-slate-700">{d.tripsCount}</td>
                       <td className="px-4 py-3 text-slate-700">{d.bookingsCount}</td>
                       <td className="px-4 py-3 font-semibold text-slate-900">{formatCurrency(d.revenue)}</td>
-                      <td className="px-4 py-3 font-semibold text-emerald-700">{formatCurrency(d.grossProfit)}</td>
+                      {canViewMargins && (
+                        <td className={`px-4 py-3 font-semibold ${(d.grossProfit ?? 0) < 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                          {formatCurrency(d.grossProfit ?? 0)}
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-slate-700">{formatCurrency(d.averageBookingValue)}</td>
-                      <td className="px-4 py-3 font-bold text-purple-700">{d.marginPercent}%</td>
+                      {canViewMargins && <td className="px-4 py-3 font-bold text-purple-700">{d.marginPercent}%</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -758,7 +850,7 @@ export default function ReportsPage() {
         )}
 
         {/* ─── TAB 6: SUPPLIER PAYABLES ──────────────────────────────────── */}
-        {activeTab === "PAYABLES" && (
+        {canViewPayables && activeTab === "PAYABLES" && (
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div>

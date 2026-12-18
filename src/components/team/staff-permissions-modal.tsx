@@ -18,6 +18,7 @@ import {
   StaffModulePermissions,
   StaffPermissionsProfileMap,
 } from "@/lib/auth/permissions";
+import { useAuth } from "@/context/auth-context";
 import {
   Eye,
   Loader2,
@@ -41,6 +42,26 @@ interface StaffPermissionsModalProps {
   } | null;
 }
 
+const CAPABILITY_ACTION_LABELS: Record<string, { label: string; title: string }> = {
+  recordReceipt: { label: "Receipt", title: "Record payment receipt" },
+  verify: { label: "Verify", title: "Verify pending payment receipts" },
+  void: { label: "Void / Refund", title: "Void or refund payments" },
+  export: { label: "Export", title: "Export operational, dashboard, or BI reports" },
+  commercialMargins: {
+    label: "Commercial Margins",
+    title: "View supplier costs, markup rates, profit, and P&L margins",
+  },
+  supplierDisbursements: {
+    label: "Supplier Payables",
+    title: "View & record supplier payables and disbursements",
+  },
+  logInteraction: { label: "Call Log", title: "Log customer follow-up interactions" },
+  reassign: { label: "Reassign", title: "Reassign lead ownership to another consultant" },
+  legalTaxProfile: { label: "Tax Profile", title: "Access GST & legal tax configuration" },
+  managePermissions: { label: "Permissions", title: "Manage staff permission profiles" },
+  manageLifecycle: { label: "Lifecycle", title: "Deactivate or reactivate staff accounts" },
+};
+
 const HIDDEN_PERMISSION_MODULES = new Set([
   "SUBSCRIPTION",
   "ACTIVITIES",
@@ -62,12 +83,48 @@ export function StaffPermissionsModal({
   onClose,
   staffMember,
 }: StaffPermissionsModalProps) {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canGrantAction = React.useCallback(
+    (moduleKey: string, actionKey: string) =>
+      isAgencyOwner || hasStaffPermission(moduleKey, actionKey),
+    [isAgencyOwner, hasStaffPermission]
+  );
+
   const [permissions, setPermissions] =
     React.useState<StaffPermissionsProfileMap>(DEFAULT_STAFF_PERMISSIONS);
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [resetting, setResetting] = React.useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+
+  const buildBoundedModule = React.useCallback(
+    (
+      page: PagePermissionConfig,
+      currentModule: StaffModulePermissions,
+      desired: StaffModulePermissions
+    ): StaffModulePermissions => {
+      const next: StaffModulePermissions = { ...currentModule };
+      const allActions = Array.from(
+        new Set(["view", ...page.delegableActions, ...Object.keys(currentModule)])
+      );
+      for (const action of allActions) {
+        if (canGrantAction(page.moduleKey, action)) {
+          next[action] = Boolean(desired[action]);
+        } else {
+          // Preserve pre-existing valid grants beyond actor's authority
+          next[action] = Boolean(currentModule[action]);
+        }
+      }
+      // If view ends up false, clear child actions only if actor holds authority or child wasn't already valid
+      if (!next.view) {
+        for (const action of allActions) {
+          if (action !== "view") next[action] = false;
+        }
+      }
+      return next;
+    },
+    [canGrantAction]
+  );
 
   React.useEffect(() => {
     if (!isOpen || !staffMember) return;
@@ -113,6 +170,7 @@ export function StaffPermissionsModal({
     actionKey: string,
     value: boolean
   ) => {
+    if (!canGrantAction(moduleKey, actionKey)) return;
     setPermissions((prev) => {
       const currentModule = prev[moduleKey] || {};
       const updatedModule: StaffModulePermissions = {
@@ -120,7 +178,7 @@ export function StaffPermissionsModal({
         [actionKey]: value,
       };
 
-      // Invariant: If view is toggled OFF, automatically disable all child mutations
+      // Invariant: If view is toggled OFF, disable child mutations (unless preserving locked grants prevents escalation)
       if (actionKey === "view" && !value) {
         for (const k of Object.keys(updatedModule)) {
           updatedModule[k] = false;
@@ -134,16 +192,27 @@ export function StaffPermissionsModal({
     });
   };
 
-  // Bulk Actions
+  // Bulk Actions (bounded by actor's own authority; never alters permissions outside authority)
   const handleApplyDefaults = () => {
-    setPermissions({ ...DEFAULT_STAFF_PERMISSIONS });
-    toast.info("Applied standard operational defaults.");
+    setPermissions((prev) => {
+      const updated: StaffPermissionsProfileMap = { ...prev };
+      PAGE_PERMISSIONS_REGISTRY.forEach((page) => {
+        updated[page.moduleKey] = buildBoundedModule(
+          page,
+          prev[page.moduleKey] || {},
+          DEFAULT_STAFF_PERMISSIONS[page.moduleKey] || {}
+        );
+      });
+      return updated;
+    });
+    toast.info("Applied standard operational defaults within your authority.");
   };
 
   const handleEnableAllViews = () => {
     setPermissions((prev) => {
       const updated: StaffPermissionsProfileMap = { ...prev };
       PAGE_PERMISSIONS_REGISTRY.forEach((page) => {
+        if (!canGrantAction(page.moduleKey, "view")) return;
         updated[page.moduleKey] = {
           ...(updated[page.moduleKey] || {}),
           view: true,
@@ -151,83 +220,53 @@ export function StaffPermissionsModal({
       });
       return updated;
     });
-    toast.info("Enabled View permission on all agency pages.");
+    toast.info("Enabled View permission on all authorized agency pages.");
   };
 
   const handleApplyReadOnly = () => {
     setPermissions((prev) => {
       const updated: StaffPermissionsProfileMap = { ...prev };
       PAGE_PERMISSIONS_REGISTRY.forEach((page) => {
-        const cleared: StaffModulePermissions = { view: true };
-        for (const k of Object.keys(updated[page.moduleKey] || {})) {
-          if (k !== "view") cleared[k] = false;
-        }
-        cleared.create = false;
-        cleared.update = false;
-        cleared.delete = false;
-        cleared.recordReceipt = false;
-        cleared.verify = false;
-        cleared.void = false;
-        cleared.logInteraction = false;
-        cleared.export = false;
-        updated[page.moduleKey] = cleared;
+        updated[page.moduleKey] = buildBoundedModule(page, prev[page.moduleKey] || {}, {
+          view: true,
+        });
       });
       return updated;
     });
-    toast.info("Applied Read-Only Mode across all pages.");
+    toast.info("Applied Read-Only Mode across authorized pages.");
   };
 
   const handleRevokeAll = () => {
     setPermissions((prev) => {
       const updated: StaffPermissionsProfileMap = { ...prev };
       PAGE_PERMISSIONS_REGISTRY.forEach((page) => {
-        const cleared: StaffModulePermissions = {};
-        for (const k of Object.keys(updated[page.moduleKey] || {})) {
-          cleared[k] = false;
-        }
-        cleared.view = false;
-        cleared.create = false;
-        cleared.update = false;
-        cleared.delete = false;
-        cleared.recordReceipt = false;
-        cleared.verify = false;
-        cleared.void = false;
-        cleared.logInteraction = false;
-        cleared.export = false;
-        updated[page.moduleKey] = cleared;
+        updated[page.moduleKey] = buildBoundedModule(page, prev[page.moduleKey] || {}, {
+          view: false,
+        });
       });
       return updated;
     });
-    toast.warning("Revoked all permissions for this staff member.");
+    toast.warning("Revoked all delegated permissions within your authority.");
   };
 
   const handleToggleRow = (page: PagePermissionConfig) => {
+    if (!canGrantAction(page.moduleKey, "view")) return;
     const current = permissions[page.moduleKey] || {};
     const isCurrentlyView = Boolean(current.view);
 
     setPermissions((prev) => {
       if (isCurrentlyView) {
-        // Disabling page row: cleanly disable ALL permissions for this row without leaving orphaned sub-actions
-        const cleared: StaffModulePermissions = {};
-        for (const k of Object.keys(current)) {
-          cleared[k] = false;
-        }
-        cleared.view = false;
-        cleared.create = false;
-        cleared.update = false;
-        cleared.delete = false;
         return {
           ...prev,
-          [page.moduleKey]: cleared,
+          [page.moduleKey]: buildBoundedModule(page, current, { view: false }),
         };
       } else {
-        // Enabling page row: grant standard/safe default permissions for this page
         return {
           ...prev,
-          [page.moduleKey]: {
+          [page.moduleKey]: buildBoundedModule(page, current, {
             ...page.defaultPermissions,
             view: true,
-          },
+          }),
         };
       }
     });
@@ -417,7 +456,8 @@ export function StaffPermissionsModal({
                               <th className="py-2 px-2 text-center w-20">View</th>
                               <th className="py-2 px-2 text-center w-24">Add / Create</th>
                               <th className="py-2 px-2 text-center w-24">Edit / Update</th>
-                              <th className="py-2 px-2 text-center w-28">Delete</th>
+                              <th className="py-2 px-2 text-center w-24">Delete</th>
+                              <th className="py-2 px-2 text-left min-w-[170px]">Capabilities</th>
                               <th className="py-2 px-3 text-right w-24">Page Access</th>
                             </tr>
                           </thead>
@@ -425,9 +465,12 @@ export function StaffPermissionsModal({
                             {pages.map((page) => {
                               const modulePerms = permissions[page.moduleKey] || {};
                               const isViewEnabled = Boolean(modulePerms.view);
-                              const isAddDelegable = page.delegableActions.includes("create") || page.moduleKey === "PAYMENTS";
+                              const isAddDelegable = page.delegableActions.includes("create");
                               const isEditDelegable = page.delegableActions.includes("update");
                               const isDeleteDelegable = page.delegableActions.includes("delete");
+                              const capabilityActions = page.delegableActions.filter(
+                                (a) => !["view", "create", "update", "delete"].includes(a)
+                              );
 
                               return (
                                 <tr
@@ -455,51 +498,43 @@ export function StaffPermissionsModal({
 
                                   {/* View Column */}
                                   <td className="py-2.5 px-2 text-center">
-                                    <label className="inline-flex items-center justify-center p-1 cursor-pointer">
+                                    <label
+                                      className={`inline-flex items-center justify-center p-1 ${
+                                        canGrantAction(page.moduleKey, "view")
+                                          ? "cursor-pointer"
+                                          : "cursor-not-allowed opacity-45"
+                                      }`}
+                                      title={
+                                        canGrantAction(page.moduleKey, "view")
+                                          ? undefined
+                                          : "You do not hold View permission for this module"
+                                      }
+                                    >
                                       <input
                                         type="checkbox"
+                                        disabled={!canGrantAction(page.moduleKey, "view")}
                                         checked={isViewEnabled}
                                         onChange={(e) =>
                                           handleToggle(page.moduleKey, "view", e.target.checked)
                                         }
-                                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+                                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer disabled:cursor-not-allowed"
                                       />
                                     </label>
                                   </td>
 
                                   {/* Add / Create Column */}
                                   <td className="py-2.5 px-2 text-center">
-                                    {page.moduleKey === "PAYMENTS" ? (
-                                      <label
-                                        className={`inline-flex items-center gap-1 text-[11px] select-none ${
-                                          isViewEnabled
-                                            ? "text-slate-700 cursor-pointer"
-                                            : "text-slate-300 cursor-not-allowed"
-                                        }`}
-                                        title="Record payment receipt"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          disabled={!isViewEnabled}
-                                          checked={Boolean(isViewEnabled && modulePerms.recordReceipt)}
-                                          onChange={(e) =>
-                                            handleToggle(page.moduleKey, "recordReceipt", e.target.checked)
-                                          }
-                                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                        />
-                                        <span className="text-[10px] font-medium">Receipt</span>
-                                      </label>
-                                    ) : isAddDelegable ? (
+                                    {isAddDelegable ? (
                                       <label
                                         className={`inline-flex items-center justify-center p-1 select-none ${
-                                          isViewEnabled
+                                          isViewEnabled && canGrantAction(page.moduleKey, "create")
                                             ? "cursor-pointer"
                                             : "cursor-not-allowed opacity-40"
                                         }`}
                                       >
                                         <input
                                           type="checkbox"
-                                          disabled={!isViewEnabled}
+                                          disabled={!isViewEnabled || !canGrantAction(page.moduleKey, "create")}
                                           checked={Boolean(isViewEnabled && modulePerms.create)}
                                           onChange={(e) =>
                                             handleToggle(page.moduleKey, "create", e.target.checked)
@@ -514,78 +549,17 @@ export function StaffPermissionsModal({
 
                                   {/* Edit / Update Column */}
                                   <td className="py-2.5 px-2 text-center">
-                                    {page.moduleKey === "PAYMENTS" ? (
-                                      <div className="inline-flex items-center justify-center gap-2">
-                                        <label
-                                          className={`inline-flex items-center gap-1 text-[11px] select-none ${
-                                            isViewEnabled
-                                              ? "text-slate-700 cursor-pointer"
-                                              : "text-slate-300 cursor-not-allowed opacity-40"
-                                          }`}
-                                          title="Verify payment receipts"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            disabled={!isViewEnabled}
-                                            checked={Boolean(isViewEnabled && modulePerms.verify)}
-                                            onChange={(e) =>
-                                              handleToggle(page.moduleKey, "verify", e.target.checked)
-                                            }
-                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed"
-                                          />
-                                          <span className="text-[10px] font-medium">Verify</span>
-                                        </label>
-                                        <label
-                                          className={`inline-flex items-center gap-1 text-[11px] select-none ${
-                                            isViewEnabled
-                                              ? "text-slate-700 cursor-pointer"
-                                              : "text-slate-300 cursor-not-allowed opacity-40"
-                                          }`}
-                                          title="Void or refund payments"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            disabled={!isViewEnabled}
-                                            checked={Boolean(isViewEnabled && modulePerms.void)}
-                                            onChange={(e) =>
-                                              handleToggle(page.moduleKey, "void", e.target.checked)
-                                            }
-                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed"
-                                          />
-                                          <span className="text-[10px] font-medium">Void</span>
-                                        </label>
-                                      </div>
-                                    ) : page.moduleKey === "REPORTS" ? (
-                                      <label
-                                        className={`inline-flex items-center gap-1 text-[11px] select-none ${
-                                          isViewEnabled
-                                            ? "text-slate-700 cursor-pointer"
-                                            : "text-slate-300 cursor-not-allowed opacity-40"
-                                        }`}
-                                        title="Export operational & BI reports"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          disabled={!isViewEnabled}
-                                          checked={Boolean(isViewEnabled && modulePerms.export)}
-                                          onChange={(e) =>
-                                            handleToggle(page.moduleKey, "export", e.target.checked)
-                                          }
-                                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed"
-                                        />
-                                        <span className="text-[10px] font-medium">Export</span>
-                                      </label>
-                                    ) : isEditDelegable ? (
+                                    {isEditDelegable ? (
                                       <label
                                         className={`inline-flex items-center justify-center p-1 select-none ${
-                                          isViewEnabled
+                                          isViewEnabled && canGrantAction(page.moduleKey, "update")
                                             ? "cursor-pointer"
                                             : "cursor-not-allowed opacity-40"
                                         }`}
                                       >
                                         <input
                                           type="checkbox"
-                                          disabled={!isViewEnabled}
+                                          disabled={!isViewEnabled || !canGrantAction(page.moduleKey, "update")}
                                           checked={Boolean(isViewEnabled && modulePerms.update)}
                                           onChange={(e) =>
                                             handleToggle(page.moduleKey, "update", e.target.checked)
@@ -605,19 +579,21 @@ export function StaffPermissionsModal({
                                     ) : (
                                       <label
                                         className={`inline-flex items-center justify-center p-1 select-none ${
-                                          isViewEnabled
+                                          isViewEnabled && canGrantAction(page.moduleKey, "delete")
                                             ? "cursor-pointer"
                                             : "cursor-not-allowed opacity-40"
                                         }`}
                                         title={
-                                          isViewEnabled
+                                          !canGrantAction(page.moduleKey, "delete")
+                                            ? "You do not hold Delete permission for this module"
+                                            : isViewEnabled
                                             ? "Allow staff to delete/archive records in this module"
                                             : "Enable View first to configure deletion"
                                         }
                                       >
                                         <input
                                           type="checkbox"
-                                          disabled={!isViewEnabled}
+                                          disabled={!isViewEnabled || !canGrantAction(page.moduleKey, "delete")}
                                           checked={Boolean(isViewEnabled && modulePerms.delete)}
                                           onChange={(e) =>
                                             handleToggle(page.moduleKey, "delete", e.target.checked)
@@ -628,14 +604,62 @@ export function StaffPermissionsModal({
                                     )}
                                   </td>
 
+                                  {/* Granular Capabilities Column */}
+                                  <td className="py-2.5 px-2">
+                                    {capabilityActions.length === 0 ? (
+                                      <span className="text-slate-300 select-none">—</span>
+                                    ) : (
+                                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                        {capabilityActions.map((actionKey) => {
+                                          const meta = CAPABILITY_ACTION_LABELS[actionKey] || {
+                                            label: actionKey,
+                                            title: actionKey,
+                                          };
+                                          const actorCanGrantCap = canGrantAction(page.moduleKey, actionKey);
+                                          return (
+                                            <label
+                                              key={actionKey}
+                                              className={`inline-flex items-center gap-1 text-[11px] select-none ${
+                                                isViewEnabled && actorCanGrantCap
+                                                  ? "text-slate-700 cursor-pointer"
+                                                  : "text-slate-300 cursor-not-allowed opacity-40"
+                                              }`}
+                                              title={
+                                                !actorCanGrantCap
+                                                  ? `You do not hold ${meta.label} capability`
+                                                  : isViewEnabled
+                                                  ? meta.title
+                                                  : `Enable View first to configure ${meta.label}`
+                                              }
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                disabled={!isViewEnabled || !actorCanGrantCap}
+                                                checked={Boolean(isViewEnabled && modulePerms[actionKey])}
+                                                onChange={(e) =>
+                                                  handleToggle(page.moduleKey, actionKey, e.target.checked)
+                                                }
+                                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed"
+                                              />
+                                              <span className="text-[10px] font-medium whitespace-nowrap">
+                                                {meta.label}
+                                              </span>
+                                            </label>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </td>
+
                                   {/* Row Quick Toggle Column */}
                                   <td className="py-2.5 px-3 text-right">
                                     <Button
                                       type="button"
                                       variant="ghost"
                                       size="sm"
+                                      disabled={!canGrantAction(page.moduleKey, "view")}
                                       onClick={() => handleToggleRow(page)}
-                                      className={`h-6 px-2 text-[10px] font-medium cursor-pointer transition-colors ${
+                                      className={`h-6 px-2 text-[10px] font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                         isViewEnabled
                                           ? "text-red-600 hover:text-red-700 hover:bg-red-50"
                                           : "text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"

@@ -50,6 +50,52 @@ export function formatCurrency(amount: number, currency = "INR"): string {
   }).format(rounded)
 }
 
+/**
+ * Computes pre-discount, pre-tax Gross Package Amount for a quotation.
+ * Uses `subtotal + markupAmount` when available, and derives the equivalent
+ * from non-confidential customer totals when `markupAmount` is redacted for staff.
+ */
+export function computeGrossPackageAmount(quote: {
+  subtotal?: number | string | { toString(): string } | null;
+  markupAmount?: number | string | { toString(): string } | null;
+  discountAmount?: number | string | { toString(): string } | null;
+  taxableAmount?: number | string | { toString(): string } | null;
+  taxAmount?: number | string | { toString(): string } | null;
+  finalAmount?: number | string | { toString(): string } | null;
+  taxMode?: string | null;
+}): number {
+  const subtotal = quote.subtotal != null ? Number(quote.subtotal) : NaN;
+  const markup = quote.markupAmount != null ? Number(quote.markupAmount) : NaN;
+  if (Number.isFinite(subtotal) && Number.isFinite(markup)) {
+    return Math.max(0, Math.round((subtotal + markup) * 100) / 100);
+  }
+
+  const discount = quote.discountAmount != null ? Number(quote.discountAmount) : 0;
+  const safeDiscount = Number.isFinite(discount) ? discount : 0;
+
+  if (quote.taxMode === "INCLUSIVE") {
+    const finalAmt = quote.finalAmount != null ? Number(quote.finalAmount) : NaN;
+    if (Number.isFinite(finalAmt)) {
+      return Math.max(0, Math.round((finalAmt + safeDiscount) * 100) / 100);
+    }
+  } else {
+    const taxable = quote.taxableAmount != null ? Number(quote.taxableAmount) : NaN;
+    if (Number.isFinite(taxable)) {
+      return Math.max(0, Math.round((taxable + safeDiscount) * 100) / 100);
+    }
+    const finalAmt = quote.finalAmount != null ? Number(quote.finalAmount) : NaN;
+    const taxAmt = quote.taxAmount != null ? Number(quote.taxAmount) : 0;
+    if (Number.isFinite(finalAmt)) {
+      return Math.max(
+        0,
+        Math.round((finalAmt - (Number.isFinite(taxAmt) ? taxAmt : 0) + safeDiscount) * 100) / 100
+      );
+    }
+  }
+
+  return 0;
+}
+
 // ─── Hotel Cost Calculation ───────────────────────────────────────────
 // Formula: RATE × ROOMS × NIGHTS
 export function calculateHotelCost(

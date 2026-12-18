@@ -20,6 +20,14 @@ export async function GET(request: NextRequest) {
       "VIEW",
       "You do not have permission to view operations financial metrics."
     );
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "FINANCE",
+      "commercialMargins",
+      "You do not have permission to view operations financial margins."
+    );
     const { searchParams } = new URL(request.url);
 
     const rawFilters = {

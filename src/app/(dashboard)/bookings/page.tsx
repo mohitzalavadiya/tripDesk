@@ -82,7 +82,13 @@ export default function BookingsDashboardPage() {
     );
   }
 
+  return <BookingsDashboardPageContent />;
+}
+
+function BookingsDashboardPageContent() {
   const router = useRouter();
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
+  const canDeleteBooking = !isAgencyStaff || hasStaffPermission("BOOKINGS", "delete");
   const { canCreate, overview, isReadOnly: subReadOnly, readOnlyReason } = useSubscription();
 
   // Data states
@@ -276,6 +282,7 @@ export default function BookingsDashboardPage() {
             <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
               {[
                 { label: "All", value: "all" },
+                { label: "Draft", value: BookingStatus.DRAFT },
                 { label: "Confirmed", value: BookingStatus.CONFIRMED },
                 { label: "On Trip", value: BookingStatus.ONGOING },
                 { label: "Completed", value: BookingStatus.COMPLETED },
@@ -516,14 +523,16 @@ export default function BookingsDashboardPage() {
                                   <Layers className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                   Open Trip Workspace
                                 </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleDelete(b.id, b.bookingNumber)}
-                                  disabled={isReadOnly || deletingId === b.id}
-                                  className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                >
-                                  <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                  {deletingId === b.id ? "Archiving..." : "Archive Booking"}
-                                </DropdownMenuItem>
+                                {canDeleteBooking && (
+                                  <DropdownMenuItem
+                                    onClick={() => handleDelete(b.id, b.bookingNumber)}
+                                    disabled={isReadOnly || deletingId === b.id}
+                                    className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
+                                  >
+                                    <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
+                                    {deletingId === b.id ? "Archiving..." : "Archive Booking"}
+                                  </DropdownMenuItem>
+                                )}
                               </DropdownMenuGroup>
                             </DropdownMenuContent>
                           </DropdownMenu>

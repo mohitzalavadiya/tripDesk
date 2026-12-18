@@ -103,7 +103,9 @@ const editCustomerValidationSchema = Yup.object().shape({
   address: Yup.string().trim().max(255, "Address must be at most 255 characters."),
   city: Yup.string().trim().max(100),
   state: Yup.string().trim().max(100),
+  country: Yup.string().trim().max(100),
   postalCode: Yup.string().trim().max(20, "Postal code cannot exceed 20 characters."),
+  source: Yup.string().trim().max(60),
   notes: Yup.string().trim().max(5000, "Notes must be at most 5000 characters."),
   internalNotes: Yup.string().trim().max(5000, "Internal notes must be at most 5000 characters."),
 });
@@ -138,6 +140,10 @@ export default function CustomerDetailPage() {
     );
   }
 
+  return <CustomerDetailPageContent />;
+}
+
+function CustomerDetailPageContent() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
@@ -171,6 +177,7 @@ export default function CustomerDetailPage() {
 
   // Edit Customer Modal State & Formik
   const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [editDuplicateMatches, setEditDuplicateMatches] = React.useState<any[]>([]);
 
   const editFormik = useFormik({
     initialValues: {
@@ -186,7 +193,9 @@ export default function CustomerDetailPage() {
       address: customer?.address || "",
       city: customer?.city || "",
       state: customer?.state || "",
+      country: customer?.country || "",
       postalCode: customer?.postalCode || "",
+      source: customer?.source || "",
       notes: customer?.notes || "",
       internalNotes: customer?.internalNotes || "",
     },
@@ -211,7 +220,9 @@ export default function CustomerDetailPage() {
           address: values.address.trim() || null,
           city: values.city.trim() || null,
           state: values.state.trim() || null,
+          country: values.country.trim() || null,
           postalCode: values.postalCode.trim() || null,
+          source: values.source.trim() || null,
           notes: values.notes.trim() || null,
           internalNotes: values.internalNotes.trim() || null,
         });
@@ -232,6 +243,34 @@ export default function CustomerDetailPage() {
   const getEditFieldError = (field: keyof typeof editFormik.values) => {
     return editFormik.touched[field] && editFormik.errors[field] ? editFormik.errors[field] : null;
   };
+
+  React.useEffect(() => {
+    if (!isEditOpen) {
+      setEditDuplicateMatches([]);
+      return;
+    }
+    const phone = editFormik.values.phone.trim();
+    const email = editFormik.values.email.trim();
+    if (phone.length < 6 && email.length < 4) {
+      setEditDuplicateMatches([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await customerClient.checkDuplicate({
+          phone: phone.length >= 6 ? phone : undefined,
+          email: email.length >= 4 ? email : undefined,
+          excludeCustomerId: id,
+        });
+        if (res.success && res.data) {
+          setEditDuplicateMatches(res.data.duplicates || []);
+        }
+      } catch {
+        // Non-blocking
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isEditOpen, editFormik.values.phone, editFormik.values.email, id]);
 
   const loadCommunications = React.useCallback(async () => {
     try {
@@ -677,16 +716,16 @@ export default function CustomerDetailPage() {
               <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Bookings</span>
+              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Confirmed Bookings</span>
               <h4 className="text-xs xs:text-sm sm:text-lg font-black text-purple-700 mt-0.5 truncate">
-                {customer.financials.totalBookings} Bookings
+                {customer.financials.totalBookings} Confirmed
               </h4>
             </div>
           </div>
         </div>
 
         {/* Tabbed Navigation Bar */}
-        <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-px overflow-x-auto text-xs no-scrollbar">
+        <div className="flex items-center gap-1 sm:gap-1.5 border-b border-slate-200/80 pb-px overflow-x-auto text-[11px] sm:text-xs no-scrollbar">
           {[
             { id: "overview", label: "Overview & Timeline" },
             { id: "enquiries", label: `Enquiries (${customer.enquiries.length})` },
@@ -699,7 +738,7 @@ export default function CustomerDetailPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 font-bold rounded-t-xl transition-all cursor-pointer whitespace-nowrap border-t border-x ${
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold rounded-t-xl transition-all cursor-pointer whitespace-nowrap border-t border-x shrink-0 ${
                 activeTab === tab.id
                   ? "bg-white text-indigo-600 border-slate-200 shadow-2xs"
                   : "bg-slate-50/60 text-slate-500 border-transparent hover:text-slate-900 hover:bg-slate-100/50"
@@ -1125,7 +1164,7 @@ export default function CustomerDetailPage() {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                <span>Confirmed Bookings & Ledger ({customer.bookings.length})</span>
+                <span>Bookings & Ledger ({customer.financials.totalBookings} Active / {customer.bookings.length} Total)</span>
               </h3>
             </div>
 
@@ -1134,44 +1173,79 @@ export default function CustomerDetailPage() {
                 No active bookings recorded for this customer yet.
               </div>
             ) : (
-              <Table>
-                <TableHeader className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500">
-                  <TableRow>
-                    <TableHead>Booking #</TableHead>
-                    <TableHead>Trip Reference</TableHead>
-                    <TableHead>Total Package</TableHead>
-                    <TableHead>Paid Amount</TableHead>
-                    <TableHead>Balance</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <>
+                <div className="md:hidden divide-y divide-slate-100">
                   {customer.bookings.map((bk: any) => (
-                    <TableRow
+                    <div
                       key={bk.id}
                       onClick={() => router.push(`/bookings/${bk.id}`)}
-                      className="hover:bg-slate-50 cursor-pointer text-xs"
+                      className="p-4 space-y-2 hover:bg-slate-50 cursor-pointer text-xs"
                     >
-                      <TableCell className="font-mono font-bold text-slate-800">{bk.bookingNumber}</TableCell>
-                      <TableCell className="font-semibold text-slate-900">{bk.trip?.title}</TableCell>
-                      <TableCell className="font-bold text-slate-900">{formatCurrency(Number(bk.totalAmount))}</TableCell>
-                      <TableCell className="font-bold text-emerald-700">{formatCurrency(Number(bk.paidAmount))}</TableCell>
-                      <TableCell className="font-bold text-amber-700">{formatCurrency(Number(bk.balanceAmount))}</TableCell>
-                      <TableCell>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-slate-900">{bk.bookingNumber}</span>
                         <Badge variant="outline" className="text-[10px] font-bold">
                           {bk.status}
                         </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link href={`/bookings/${bk.id}`} className="text-indigo-600 font-semibold hover:underline">
-                          Open Booking
-                        </Link>
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                      <p className="font-semibold text-slate-800 truncate">{bk.trip?.title || "Trip"}</p>
+                      <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                        <div>
+                          <span className="text-slate-400 block">Total</span>
+                          <span className="font-bold text-slate-900">{formatCurrency(Number(bk.totalAmount))}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Paid</span>
+                          <span className="font-bold text-emerald-700">{formatCurrency(Number(bk.paidAmount))}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Balance</span>
+                          <span className="font-bold text-amber-700">{formatCurrency(Number(bk.balanceAmount))}</span>
+                        </div>
+                      </div>
+                    </div>
                   ))}
-                </TableBody>
-              </Table>
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <Table>
+                    <TableHeader className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500">
+                      <TableRow>
+                        <TableHead>Booking #</TableHead>
+                        <TableHead>Trip Reference</TableHead>
+                        <TableHead>Total Package</TableHead>
+                        <TableHead>Paid Amount</TableHead>
+                        <TableHead>Balance</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {customer.bookings.map((bk: any) => (
+                        <TableRow
+                          key={bk.id}
+                          onClick={() => router.push(`/bookings/${bk.id}`)}
+                          className="hover:bg-slate-50 cursor-pointer text-xs"
+                        >
+                          <TableCell className="font-mono font-bold text-slate-800">{bk.bookingNumber}</TableCell>
+                          <TableCell className="font-semibold text-slate-900">{bk.trip?.title}</TableCell>
+                          <TableCell className="font-bold text-slate-900">{formatCurrency(Number(bk.totalAmount))}</TableCell>
+                          <TableCell className="font-bold text-emerald-700">{formatCurrency(Number(bk.paidAmount))}</TableCell>
+                          <TableCell className="font-bold text-amber-700">{formatCurrency(Number(bk.balanceAmount))}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[10px] font-bold">
+                              {bk.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Link href={`/bookings/${bk.id}`} className="text-indigo-600 font-semibold hover:underline">
+                              Open Booking
+                            </Link>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1562,6 +1636,74 @@ export default function CustomerDetailPage() {
                     </p>
                   )}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">State</label>
+                    <Input
+                      {...editFormik.getFieldProps("state")}
+                      placeholder="Maharashtra"
+                      className="h-8.5 bg-slate-50/50 border-slate-200 text-xs w-full min-w-0"
+                    />
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Country</label>
+                    <Input
+                      {...editFormik.getFieldProps("country")}
+                      placeholder="India"
+                      className="h-8.5 bg-slate-50/50 border-slate-200 text-xs w-full min-w-0"
+                    />
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Postal Code</label>
+                    <Input
+                      {...editFormik.getFieldProps("postalCode")}
+                      placeholder="400050"
+                      className={`h-8.5 bg-slate-50/50 border-slate-200 text-xs w-full min-w-0 ${getEditFieldError("postalCode") ? "border-red-500/80" : ""}`}
+                    />
+                    {getEditFieldError("postalCode") && (
+                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                        {getEditFieldError("postalCode")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1 min-w-0">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Lead / Referral Source</label>
+                  <Select
+                    value={editFormik.values.source || "Direct"}
+                    onValueChange={(val) => {
+                      editFormik.setFieldValue("source", val || "");
+                      editFormik.setFieldTouched("source", true);
+                    }}
+                  >
+                    <SelectTrigger className="h-8.5 text-xs bg-slate-50/50 border-slate-200 w-full min-w-0">
+                      <SelectValue placeholder="Select source" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border-slate-200">
+                      <SelectItem value="Direct">Direct / Walk-in</SelectItem>
+                      <SelectItem value="WhatsApp">WhatsApp Enquiry</SelectItem>
+                      <SelectItem value="Website">Website Form</SelectItem>
+                      <SelectItem value="Instagram">Instagram</SelectItem>
+                      <SelectItem value="Facebook">Facebook</SelectItem>
+                      <SelectItem value="Referral">Client Referral</SelectItem>
+                      <SelectItem value="B2B Agent">B2B Travel Partner</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {editDuplicateMatches.length > 0 && (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 space-y-1">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                      <span>Another customer matches this phone or email ({editDuplicateMatches.length})</span>
+                    </div>
+                    <p className="text-amber-700">
+                      Existing match: <strong>{editDuplicateMatches[0].name}</strong> ({editDuplicateMatches[0].phone}). You can still save if this is intentional.
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-1 min-w-0">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">Client Notes / Preferences</label>

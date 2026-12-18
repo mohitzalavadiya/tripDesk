@@ -86,6 +86,9 @@ export type BookingWithRelations = Booking & {
       location?: string | null;
       numberOfParticipants?: number | null;
     }>;
+    publicShareLinks?: Array<{
+      tokenHash: string;
+    }>;
   };
   quotation?: {
     id: string;
@@ -129,8 +132,7 @@ export type BookingWithRelations = Booking & {
 };
 
 /**
- * Authoritative scalar fields that physically exist on the PostgreSQL 'bookings' table (33 columns).
- * Excludes 'enquiryId' which is defined in prisma/schema.prisma but not yet migrated in physical database.
+ * Authoritative scalar fields on the PostgreSQL 'bookings' table (34 columns).
  */
 export const BOOKING_SCALAR_SELECT = {
   id: true,
@@ -138,6 +140,7 @@ export const BOOKING_SCALAR_SELECT = {
   tripId: true,
   customerId: true,
   quotationId: true,
+  enquiryId: true,
   packageOptionName: true,
   bookingNumber: true,
   status: true,
@@ -269,6 +272,14 @@ export const bookingService = {
               status: true,
             },
           },
+          enquiry: {
+            select: {
+              id: true,
+              enquiryNumber: true,
+              title: true,
+              status: true,
+            },
+          },
           payments: {
             where: { archivedAt: null },
             orderBy: { paymentDate: "desc" },
@@ -337,6 +348,12 @@ export const bookingService = {
               include: { activity: { select: { id: true, name: true, location: true } } },
               orderBy: { date: "asc" },
             },
+            publicShareLinks: {
+              where: { status: "ACTIVE", revokedAt: null },
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: { tokenHash: true },
+            },
           },
         },
         quotation: {
@@ -346,6 +363,14 @@ export const bookingService = {
             version: true,
             title: true,
             finalAmount: true,
+            status: true,
+          },
+        },
+        enquiry: {
+          select: {
+            id: true,
+            enquiryNumber: true,
+            title: true,
             status: true,
           },
         },
@@ -504,6 +529,10 @@ export const bookingService = {
         };
       }
 
+      if (typeof (tx as any).$executeRaw === "function") {
+        await (tx as any).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`booking-num:${agencyId}`}))`;
+      }
+
       const bookingNumber = await this.generateNextBookingNumber(agencyId, tx);
       const totalAmount = data.totalAmount;
       const paidAmount = data.paidAmount || 0;
@@ -573,6 +602,7 @@ export const bookingService = {
           tripId: data.tripId,
           customerId: data.customerId || trip.customerId,
           quotationId: data.quotationId || null,
+          enquiryId: originatingEnquiryId,
           packageOptionName: quoteTax?.packageOptionName || null,
           bookingNumber,
           status: bookingStatus,
@@ -753,6 +783,9 @@ export const bookingService = {
       include: {
         trip: true,
         customer: true,
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+        },
       },
     });
 
@@ -789,18 +822,54 @@ export const bookingService = {
       return (await this.getBooking(agencyId, existingBooking.id))!;
     }
 
-    const totalAmount = Number(quotation.finalAmount);
-    const packageOptionName = quotation.tier || null;
+    const packageOptions = quotation.packageOptions || [];
+    let selectedOption: (typeof packageOptions)[number] | null = null;
 
-    // Resolve authoritative tax snapshot from quotation
-    const taxableAmount = quotation.taxableAmount ?? null;
-    const taxAmount = quotation.taxAmount ?? null;
+    if (packageOptions.length > 0) {
+      if (data?.packageOptionId) {
+        selectedOption =
+          packageOptions.find(
+            (o) =>
+              o.id === data.packageOptionId &&
+              o.quotationId === quotation.id &&
+              o.agencyId === agencyId
+          ) || null;
+        if (!selectedOption) {
+          throw new Error("Selected package option does not belong to this quotation.");
+        }
+        if (!selectedOption.isAccepted) {
+          throw new Error("Selected package option was not accepted by the customer.");
+        }
+      } else {
+        selectedOption = packageOptions.find((o) => o.isAccepted) || null;
+        if (!selectedOption) {
+          throw new Error("An accepted package option must be selected before converting this quotation to a booking.");
+        }
+      }
+    } else if (data?.packageOptionId) {
+      throw new Error("Selected package option does not belong to this quotation.");
+    }
+
+    const formatPkgLabel = (pkgType: string) =>
+      pkgType === "DELUXE" ? "Deluxe" : pkgType === "PREMIUM" ? "Premium" : pkgType === "LUXURY" ? "Luxury" : pkgType;
+
+    const packageOptionId = selectedOption ? selectedOption.id : null;
+    const totalAmount = selectedOption
+      ? Number(selectedOption.finalAmount)
+      : Number(quotation.finalAmount);
+    const packageOptionName = selectedOption
+      ? selectedOption.title || formatPkgLabel(selectedOption.packageType)
+      : quotation.tier || null;
+
+    // Resolve authoritative tax snapshot from accepted package option or quotation
+    const taxableAmount = selectedOption ? selectedOption.taxableAmount : (quotation.taxableAmount ?? null);
+    const taxAmount = selectedOption ? selectedOption.taxAmount : (quotation.taxAmount ?? null);
     const taxRate = quotation.taxRate ?? null;
     const taxMode = quotation.taxMode ?? null;
     const gstTreatment = quotation.gstTreatment ?? null;
-    const cgstAmount = quotation.cgstAmount ?? null;
-    const sgstAmount = quotation.sgstAmount ?? null;
-    const igstAmount = quotation.igstAmount ?? null;
+    const cgstAmount = selectedOption ? selectedOption.cgstAmount : (quotation.cgstAmount ?? null);
+    const sgstAmount = selectedOption ? selectedOption.sgstAmount : (quotation.sgstAmount ?? null);
+    const igstAmount = selectedOption ? selectedOption.igstAmount : (quotation.igstAmount ?? null);
 
     const txResult = await prisma.$transaction(async (tx) => {
       // Lock the quotation row FOR UPDATE to serialize concurrent booking conversions
@@ -860,7 +929,11 @@ export const bookingService = {
         }
       }
 
-      // 3. Generate sequential booking number inside transaction under agency subscription lock
+      if (typeof (tx as any).$executeRaw === "function") {
+        await (tx as any).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`booking-num:${agencyId}`}))`;
+      }
+
+      // 3. Generate sequential booking number inside transaction under agency lock
       const bookingNumber = await this.generateNextBookingNumber(agencyId, tx);
 
       // 4. Create Booking with full Tax V1 snapshot and DRAFT status (Quotation acceptance is NOT booking confirmation)
@@ -871,6 +944,7 @@ export const bookingService = {
           customerId: quotation.customerId,
           quotationId: quotation.id,
           enquiryId: originatingEnquiry?.id || null,
+          packageOptionId,
           packageOptionName,
           bookingNumber,
           status: BookingStatus.DRAFT,
@@ -1112,10 +1186,7 @@ export const bookingService = {
       });
     }
 
-    return {
-      ...updatedBooking,
-      enquiryId: null,
-    } as Booking;
+    return updatedBooking as Booking;
   },
 
   /**
@@ -1422,7 +1493,8 @@ export const bookingService = {
   async cancelBooking(
     agencyId: string,
     bookingId: string,
-    reason: string
+    reason: string,
+    actor?: { userId?: string; userName?: string; role?: string }
   ): Promise<BookingWithRelations> {
     const booking = await prisma.booking.findFirst({
       where: { id: bookingId, agencyId, archivedAt: null },
@@ -1447,34 +1519,66 @@ export const bookingService = {
       throw new Error("Cannot cancel booking: Tour operation is finalized.");
     }
 
-    await prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        status: BookingStatus.CANCELLED,
-        cancelledAt: new Date(),
-        cancellationReason: reason.trim() || "Cancelled by agency coordinator.",
-      },
-      select: { id: true },
-    });
+    const cancelReasonText = reason.trim() || "Cancelled by agency coordinator.";
+    const cancelTime = new Date();
 
-    // Auto-cancel active invoice if present
-    const activeInvoice = await prisma.invoice.findFirst({
-      where: {
-        bookingId,
-        status: { not: InvoiceStatus.CANCELLED },
-        archivedAt: null,
-      },
-    });
-
-    if (activeInvoice) {
-      await prisma.invoice.update({
-        where: { id: activeInvoice.id },
+    const runCancel = async (tx: any) => {
+      await tx.booking.update({
+        where: { id: bookingId },
         data: {
-          status: InvoiceStatus.CANCELLED,
-          cancelledAt: new Date(),
-          cancellationReason: reason.trim() || "Booking was cancelled.",
+          status: BookingStatus.CANCELLED,
+          cancelledAt: cancelTime,
+          cancellationReason: cancelReasonText,
         },
+        select: { id: true },
       });
+
+      // Auto-cancel active invoice if present
+      const activeInvoice = await tx.invoice.findFirst({
+        where: {
+          bookingId,
+          status: { not: InvoiceStatus.CANCELLED },
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+
+      if (activeInvoice) {
+        await tx.invoice.update({
+          where: { id: activeInvoice.id },
+          data: {
+            status: InvoiceStatus.CANCELLED,
+            cancelledAt: cancelTime,
+            cancellationReason: reason.trim() || "Booking was cancelled.",
+          },
+          select: { id: true },
+        });
+      }
+
+      if (actor?.userId || actor?.userName) {
+        await agencyAuditService.logEvent({
+          agencyId,
+          actorUserId: actor?.userId || "SYSTEM",
+          action: "BOOKING_CANCELLED",
+          entityType: "BOOKING",
+          entityId: bookingId,
+          previousState: { status: booking.status },
+          newState: { status: BookingStatus.CANCELLED, cancellationReason: cancelReasonText },
+          metadata: {
+            actorName: actor?.userName || "Team Member",
+            actorRole: actor?.role,
+            bookingNumber: booking.bookingNumber,
+            reason: cancelReasonText,
+            summary: `Booking ${booking.bookingNumber} cancelled (${cancelReasonText})`,
+          },
+        }, tx).catch(() => {});
+      }
+    };
+
+    if (typeof (prisma as any).$transaction === "function") {
+      await prisma.$transaction((tx) => runCancel(tx));
+    } else {
+      await runCancel(prisma);
     }
 
     if (booking.tripOperation?.id) {
@@ -1506,11 +1610,20 @@ export const bookingService = {
   ): Promise<BookingWithRelations> {
     const booking = await prisma.booking.findFirst({
       where: { id: bookingId, agencyId, archivedAt: null },
-      select: { id: true, tripId: true },
+      select: { id: true, tripId: true, status: true },
     });
 
     if (!booking) {
       throw new Error("Booking not found.");
+    }
+
+    if (
+      booking.status === BookingStatus.DRAFT ||
+      booking.status === BookingStatus.CANCELLED
+    ) {
+      throw new Error(
+        `Only confirmed, ongoing, or completed bookings can be handed over to operations. Current status: ${booking.status}.`
+      );
     }
 
     await operationsService.initializeOperation(agencyId, {
@@ -1540,9 +1653,6 @@ export const bookingService = {
       select: BOOKING_SCALAR_SELECT,
     });
 
-    return {
-      ...archived,
-      enquiryId: null,
-    } as Booking;
+    return archived as Booking;
   },
 };

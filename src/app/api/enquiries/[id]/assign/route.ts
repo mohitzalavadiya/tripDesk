@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       context.agencyId,
       context.dbUser.id,
       "ENQUIRIES",
-      "UPDATE",
+      "REASSIGN",
       "You do not have permission to reassign enquiries."
     );
 

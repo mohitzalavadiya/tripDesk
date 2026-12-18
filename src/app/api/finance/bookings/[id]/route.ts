@@ -5,8 +5,9 @@ import {
   requireReadAccess,
   staffPermissionService,
 } from "@/lib/api";
-import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { financeService } from "@/lib/services/finance-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -49,8 +50,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       context.agencyId,
       id
     );
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, context.agencyId, context.dbUser.id);
 
-    return apiSuccess(redactStaffFinancials(breakdown, context.dbUser.role));
+    return apiSuccess(redactStaffFinancialsGranular(breakdown, caps));
   } catch (error) {
     return handleApiError(error);
   }

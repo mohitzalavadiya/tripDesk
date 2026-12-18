@@ -1,5 +1,5 @@
-import { apiSuccess, enforceStaffPermission, handleApiError, requireReadAccess } from "@/lib/api";
-import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { apiSuccess, enforceStaffPermission, getMemberFinanceCapabilities, handleApiError, requireReadAccess } from "@/lib/api";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { operationsAnalyticsService } from "@/lib/services/operations-analytics-service";
 import { analyticsFilterSchema } from "@/lib/validation/operations-schema";
 import { OperationStatus } from "@prisma/client";
@@ -33,7 +33,9 @@ export async function GET(request: NextRequest) {
       filters
     );
 
-    return apiSuccess(redactStaffFinancials(dashboard, context.dbUser.role));
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, context.agencyId, context.dbUser.id);
+
+    return apiSuccess(redactStaffFinancialsGranular(dashboard, caps));
   } catch (error) {
     return handleApiError(error);
   }

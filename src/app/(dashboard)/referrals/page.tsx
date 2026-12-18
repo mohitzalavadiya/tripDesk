@@ -58,6 +58,11 @@ export default function ReferralsAndRewardsPage() {
     );
   }
 
+  return <ReferralsAndRewardsContent />;
+}
+
+function ReferralsAndRewardsContent() {
+
   const router = useRouter();
 
   const [referrals, setReferrals] = React.useState<AgencyReferralItem[]>([]);

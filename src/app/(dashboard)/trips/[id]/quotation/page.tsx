@@ -44,7 +44,7 @@ import {
   TaxRateItem,
   TripCostingResult,
 } from "@/lib/api-client";
-import { formatCurrency } from "@/lib/costing-engine";
+import { computeGrossPackageAmount, formatCurrency } from "@/lib/costing-engine";
 import { getErrorMessage } from "@/lib/utils";
 import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { isValidDecimal,isValidInteger } from "@/lib/validation/field-validators";
@@ -79,6 +79,7 @@ History,
 Info,
 Layers,
 Loader2,
+Lock,
 MessageSquare,
 Package,
 Plus,
@@ -106,7 +107,13 @@ export interface LocalMilestoneItem {
 }
 
 export default function TripQuotationEditorPage() {
-  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+  const { currentUser, isAgencyOwner, isAgencyStaff, hasStaffPermission, isLoading: authLoading } = useAuth();
+  const isAuthReady = !authLoading && Boolean(currentUser?.id);
+  const canViewCommercialMargins =
+    isAgencyOwner ||
+    hasStaffPermission("QUOTATIONS", "commercialMargins") ||
+    hasStaffPermission("QUOTATION_DETAIL", "commercialMargins") ||
+    hasStaffPermission("TRIP_COSTING", "commercialMargins");
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -172,6 +179,16 @@ export default function TripQuotationEditorPage() {
   const [proposalItemDesc, setProposalItemDesc] = React.useState("");
   const [proposalItemSaving, setProposalItemSaving] = React.useState(false);
 
+  // Package Option (DELUXE / PREMIUM / LUXURY) Modal states
+  const [isOptionModalOpen, setIsOptionModalOpen] = React.useState(false);
+  const [optionSaving, setOptionSaving] = React.useState(false);
+  const [optionType, setOptionType] = React.useState<"DELUXE" | "PREMIUM" | "LUXURY">("DELUXE");
+  const [optionTitle, setOptionTitle] = React.useState("");
+  const [optionDescription, setOptionDescription] = React.useState("");
+  const [optionHotelIds, setOptionHotelIds] = React.useState<string[]>([]);
+  const [optionVehicleIds, setOptionVehicleIds] = React.useState<string[]>([]);
+  const [optionActivityIds, setOptionActivityIds] = React.useState<string[]>([]);
+
   // Payment Schedule & Milestone Editor states (Phase 2C)
   const [milestonesForm, setMilestonesForm] = React.useState<LocalMilestoneItem[]>([]);
   const [schedulePaymentTerms, setSchedulePaymentTerms] = React.useState("");
@@ -218,7 +235,15 @@ export default function TripQuotationEditorPage() {
 
   // Load trip quotations & live costing
   const fetchTripQuotationData = React.useCallback(async (isSilent = false) => {
-    if (!isAgencyOwner && (!isAgencyStaff || (!hasStaffPermission("QUOTATIONS", "view") && !hasStaffPermission("QUOTATION_DETAIL", "view")))) {
+    if (authLoading) {
+      return;
+    }
+    const canViewQuotations =
+      isAuthReady &&
+      (isAgencyOwner ||
+        (isAgencyStaff &&
+          (hasStaffPermission("QUOTATIONS", "view") || hasStaffPermission("QUOTATION_DETAIL", "view"))));
+    if (!canViewQuotations) {
       setLoading(false);
       return;
     }
@@ -230,11 +255,16 @@ export default function TripQuotationEditorPage() {
         setCosting(res.data.costing);
         setQuotations(res.data.quotations);
         if (res.data.quotations.length > 0) {
-          if (queryQuotationId && res.data.quotations.some((q) => q.id === queryQuotationId)) {
-            setActiveQuoteId(queryQuotationId);
-          } else if (!activeQuoteId || !res.data.quotations.some((q) => q.id === activeQuoteId)) {
-            setActiveQuoteId(res.data.quotations[0].id);
-          }
+          const list = res.data.quotations;
+          setActiveQuoteId((prev) => {
+            if (queryQuotationId && list.some((q) => q.id === queryQuotationId)) {
+              return queryQuotationId;
+            }
+            if (prev && list.some((q) => q.id === prev)) {
+              return prev;
+            }
+            return list[0].id;
+          });
         }
       }
     } catch (err: any) {
@@ -245,11 +275,19 @@ export default function TripQuotationEditorPage() {
     } finally {
       if (!isSilent) setLoading(false);
     }
-  }, [tripId, activeQuoteId, queryQuotationId]);
+  }, [tripId, queryQuotationId, authLoading, isAuthReady, isAgencyOwner, isAgencyStaff, hasStaffPermission]);
 
   // Load active tax rates catalog from DB
   const loadTaxRates = React.useCallback(async () => {
-    if (!isAgencyOwner && (!isAgencyStaff || (!hasStaffPermission("QUOTATIONS", "view") && !hasStaffPermission("QUOTATION_DETAIL", "view")))) {
+    if (authLoading) {
+      return;
+    }
+    const canViewQuotations =
+      isAuthReady &&
+      (isAgencyOwner ||
+        (isAgencyStaff &&
+          (hasStaffPermission("QUOTATIONS", "view") || hasStaffPermission("QUOTATION_DETAIL", "view"))));
+    if (!canViewQuotations) {
       setTaxRatesLoading(false);
       return;
     }
@@ -263,7 +301,7 @@ export default function TripQuotationEditorPage() {
     } finally {
       setTaxRatesLoading(false);
     }
-  }, []);
+  }, [authLoading, isAuthReady, isAgencyOwner, isAgencyStaff, hasStaffPermission]);
 
   React.useEffect(() => {
     if (tripId) {
@@ -288,6 +326,40 @@ export default function TripQuotationEditorPage() {
   }, [activeQuote, quotations]);
 
   const isHistoricalVersion = Boolean(activeQuote && activeQuote.version < latestVersionNumber);
+  const isQuoteLocked = Boolean(
+    activeQuote &&
+      (isHistoricalVersion ||
+        activeQuote.status === QuotationStatus.ACCEPTED ||
+        activeQuote.status === QuotationStatus.REJECTED ||
+        activeQuote.status === QuotationStatus.EXPIRED ||
+        (activeQuote.bookings && activeQuote.bookings.length > 0))
+  );
+  const isStudioEditLocked = isReadOnly || isQuoteLocked;
+  const tripDivergence = React.useMemo(() => {
+    if (!activeQuote || !costing || isQuoteLocked) return null;
+    const reasons: string[] = [];
+    const items = activeQuote.items || [];
+    const qHotels = items.filter((i) => i.type === "HOTEL").length;
+    const qVehicles = items.filter((i) => i.type === "VEHICLE").length;
+    const qActivities = items.filter((i) => i.type === "ACTIVITY").length;
+    if ((costing.hotels?.length || 0) !== qHotels) {
+      reasons.push(`Hotels (${costing.hotels?.length || 0} on trip vs ${qHotels} in quote)`);
+    }
+    if ((costing.vehicles?.length || 0) !== qVehicles) {
+      reasons.push(`Vehicles (${costing.vehicles?.length || 0} on trip vs ${qVehicles} in quote)`);
+    }
+    if ((costing.activities?.length || 0) !== qActivities) {
+      reasons.push(`Activities (${costing.activities?.length || 0} on trip vs ${qActivities} in quote)`);
+    }
+    if (
+      canViewCommercialMargins &&
+      costing.subtotal != null &&
+      Math.abs(Number(activeQuote.subtotal || 0) - Number(costing.subtotal)) > 1
+    ) {
+      reasons.push("Trip base costing differs from quotation subtotal");
+    }
+    return reasons.length > 0 ? { hasChanges: true, reasons } : null;
+  }, [activeQuote, costing, isQuoteLocked, canViewCommercialMargins]);
   const latestQuoteForNumber = React.useMemo(() => {
     if (!activeQuote) return null;
     return (
@@ -458,7 +530,11 @@ export default function TripQuotationEditorPage() {
       variant: "default",
       action: async () => {
         try {
-          const res = await bookingClient.convertQuotationToBooking(activeQuote.id);
+          const acceptedOpt = (activeQuote.packageOptions || []).find((o) => o.isAccepted);
+          const res = await bookingClient.convertQuotationToBooking(
+            activeQuote.id,
+            acceptedOpt ? { packageOptionId: acceptedOpt.id } : undefined
+          );
           if (res.success && res.data) {
             toast.success(`Booking ${res.data.bookingNumber} created successfully!`);
             refreshSubscription();
@@ -1245,7 +1321,7 @@ export default function TripQuotationEditorPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => router.push(`/trips/${tripId}/quotation/preview`)}
+                  onClick={() => router.push(`/trips/${tripId}/quotation/preview?quotationId=${encodeURIComponent(activeQuote.id)}`)}
                   className="flex-1 xs:flex-initial bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-9 rounded-xl shadow-2xs gap-1 cursor-pointer justify-center whitespace-nowrap"
                 >
                   <Eye className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
@@ -1450,6 +1526,230 @@ export default function TripQuotationEditorPage() {
             >
               Open Latest (V{latestVersionNumber})
             </Button>
+          </div>
+        )}
+
+        {/* Locked Snapshot Notice for Accepted/Rejected/Expired/Booked Quotes */}
+        {activeQuote && isQuoteLocked && !isHistoricalVersion && (
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+            <div className="flex items-center gap-2.5 text-slate-700">
+              <Lock className="h-4 w-4 text-slate-500 shrink-0" />
+              <span>
+                This quotation snapshot (<strong>{activeQuote.quotationNumber} V{activeQuote.version}</strong>) is locked because its status is <strong>{activeQuote.status}</strong>
+                {activeQuote.bookings && activeQuote.bookings.length > 0 ? " and linked to a booking" : ""}. Fork a new version to make edits.
+              </span>
+            </div>
+            {!isReadOnly && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleForkVersion}
+                disabled={forkingVersion}
+                className="h-7 px-3 text-xs font-semibold bg-white hover:bg-slate-100 border-slate-300 text-slate-800 rounded-lg cursor-pointer shrink-0 self-end sm:self-center"
+              >
+                {forkingVersion ? "Forking..." : "Fork New Version"}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* Trip vs Quotation Divergence Alert */}
+        {activeQuote && tripDivergence?.hasChanges && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+            <div className="flex items-start gap-2.5 text-amber-900">
+              <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Trip services or costing updated since this proposal was synced</p>
+                <p className="text-[11px] text-amber-800 mt-0.5">{tripDivergence.reasons.join(" • ")}</p>
+              </div>
+            </div>
+            {!isStudioEditLocked && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleGenerate}
+                disabled={actionLoading}
+                className="h-7 px-3 text-xs font-semibold bg-white hover:bg-amber-100 border-amber-300 text-amber-900 rounded-lg cursor-pointer shrink-0 self-end sm:self-center"
+              >
+                Re-sync Proposal
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* Multi-Version / Tier Comparison Strip (Customer-Safe: no internal costs/markup) */}
+        {quotations.length > 1 && activeQuote && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                Compare Proposals &amp; Versions ({quotations.length})
+              </span>
+              <span className="text-[11px] text-slate-400">Click any card to inspect</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {quotations.slice(0, 6).map((q) => {
+                const isSelected = q.id === activeQuote.id;
+                const inclusionsCount = (q.proposalItems || []).filter((i) => i.type === "INCLUSION").length;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setActiveQuoteId(q.id)}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-50/40 ring-1 ring-indigo-500/20"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900 truncate">
+                        {q.quotationNumber} • V{q.version}
+                      </span>
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-white">
+                        {q.tier || "Deluxe"}
+                      </Badge>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {q.status} • {inclusionsCount} inclusion{inclusionsCount === 1 ? "" : "s"}
+                      </span>
+                      <span className="text-xs font-bold text-slate-900">
+                        {formatCurrency(Number(q.finalAmount || 0))}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Package Options (Deluxe / Premium / Luxury) within Active Quotation */}
+        {activeQuote && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  Package Options (Max 3: Deluxe / Premium / Luxury)
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Configure up to 3 independent package options inside this quotation using common markup, discount, and tax rules.
+                </p>
+              </div>
+              {!isStudioEditLocked && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["DELUXE", "PREMIUM", "LUXURY"] as const).map((pkgType) => {
+                    const existingOpt = (activeQuote.packageOptions || []).find((o) => o.packageType === pkgType);
+                    const label = pkgType === "DELUXE" ? "Deluxe" : pkgType === "PREMIUM" ? "Premium" : "Luxury";
+                    return (
+                      <Button
+                        key={pkgType}
+                        type="button"
+                        size="sm"
+                        variant={existingOpt ? "outline" : "default"}
+                        onClick={() => {
+                          setOptionType(pkgType);
+                          setOptionTitle(existingOpt?.title || `${label} Package`);
+                          setOptionDescription(existingOpt?.description || "");
+                          const items = existingOpt?.items || [];
+                          setOptionHotelIds(
+                            items.filter((i) => i.sourceType === "TRIP_HOTEL" && i.sourceId).map((i) => i.sourceId!)
+                          );
+                          setOptionVehicleIds(
+                            items.filter((i) => i.sourceType === "TRIP_VEHICLE" && i.sourceId).map((i) => i.sourceId!)
+                          );
+                          setOptionActivityIds(
+                            items.filter((i) => i.sourceType === "TRIP_ACTIVITY" && i.sourceId).map((i) => i.sourceId!)
+                          );
+                          setIsOptionModalOpen(true);
+                        }}
+                        className="h-7 px-2.5 text-[11px] font-semibold rounded-lg cursor-pointer"
+                      >
+                        {existingOpt ? `Edit ${label}` : `+ Add ${label}`}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {activeQuote.packageOptions && activeQuote.packageOptions.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {activeQuote.packageOptions.map((opt) => {
+                  const label =
+                    opt.title ||
+                    (opt.packageType === "DELUXE"
+                      ? "Deluxe Package"
+                      : opt.packageType === "PREMIUM"
+                      ? "Premium Package"
+                      : "Luxury Package");
+                  return (
+                    <div
+                      key={opt.id}
+                      className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                        opt.isAccepted
+                          ? "border-emerald-400 bg-emerald-50/40"
+                          : "border-slate-200 bg-slate-50/50"
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className="text-[10px] bg-white font-bold">
+                            {opt.packageType}
+                          </Badge>
+                          {opt.isAccepted && (
+                            <Badge className="bg-emerald-600 text-white text-[10px]">Accepted</Badge>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900">{label}</div>
+                        {opt.description && (
+                          <p className="text-[11px] text-slate-600 line-clamp-2">{opt.description}</p>
+                        )}
+                        <p className="text-[11px] text-slate-500">
+                          {opt.items?.length || 0} selected service{(opt.items?.length || 0) === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                        <span className="text-sm font-black text-slate-900">
+                          {formatCurrency(Number(opt.finalAmount || 0), activeQuote.currency)}
+                        </span>
+                        {!isStudioEditLocked && !opt.isAccepted && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setConfirmAction({
+                                title: `Remove ${label}?`,
+                                description: "This removes the package option and its service selection from this quotation.",
+                                confirmText: "Remove Option",
+                                variant: "destructive",
+                                action: async () => {
+                                  const res = await quotationClient.deletePackageOption(activeQuote.id, opt.id);
+                                  if (res.success && res.data) {
+                                    toast.success(`${label} removed.`);
+                                    setQuotations((prev) =>
+                                      prev.map((q) => (q.id === activeQuote.id ? res.data! : q))
+                                    );
+                                  }
+                                },
+                              });
+                            }}
+                            className="h-7 px-2 text-[11px] text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3">
+                No side-by-side package options added yet. Use the buttons above to configure Deluxe, Premium, or Luxury options.
+              </div>
+            )}
           </div>
         )}
 
@@ -1677,7 +1977,7 @@ export default function TripQuotationEditorPage() {
                     </Badge>
                   </div>
                   <Select
-                    disabled={isReadOnly}
+                    disabled={isStudioEditLocked}
                     value={activeQuote.tier || "Deluxe"}
                     onValueChange={(val) => val && handleTierChange(val)}
                   >
@@ -1686,8 +1986,11 @@ export default function TripQuotationEditorPage() {
                     </SelectTrigger>
                     <SelectContent className="bg-white border-slate-200">
                       <SelectItem value="Deluxe">Deluxe</SelectItem>
-                      <SelectItem value="Ultra Deluxe">Ultra Deluxe</SelectItem>
                       <SelectItem value="Premium">Premium</SelectItem>
+                      <SelectItem value="Luxury">Luxury</SelectItem>
+                      {activeQuote.tier === "Ultra Deluxe" && (
+                        <SelectItem value="Ultra Deluxe">Ultra Deluxe</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                   <p className="text-[10px] text-slate-400">
@@ -1699,6 +2002,7 @@ export default function TripQuotationEditorPage() {
                 <div className="space-y-1.5 text-xs">
                   <label className="font-bold text-slate-700">Proposal Status</label>
                   <Select
+                    disabled={isReadOnly || isHistoricalVersion || Boolean(activeQuote.bookings && activeQuote.bookings.length > 0)}
                     value={activeQuote.status}
                     onValueChange={(val) => val && handleStatusChange(val as QuotationStatus)}
                   >
@@ -1718,45 +2022,49 @@ export default function TripQuotationEditorPage() {
 
                 {/* Pricing Fields & Commercial Base */}
                 <div className={`space-y-3 pt-2 text-xs border-t border-slate-100 transition-opacity duration-200 ${updatingPricing ? "opacity-60" : "opacity-100"}`}>
-                  <div className="flex justify-between text-slate-600">
-                    <span>RateSheet Base Subtotal:</span>
-                    <strong className="text-slate-900">{formatCurrency(Number(activeQuote.subtotal))}</strong>
-                  </div>
+                  {canViewCommercialMargins && activeQuote.markupAmount !== undefined && (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>RateSheet Base Subtotal:</span>
+                        <strong className="text-slate-900">{formatCurrency(Number(activeQuote.subtotal))}</strong>
+                      </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-600">Agency Markup:</span>
-                    <div className="flex items-center gap-1.5">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={500}
-                        disabled={updatingPricing || isReadOnly}
-                        value={markupInput}
-                        onChange={(e) => setMarkupInput(e.target.value)}
-                        onBlur={() => {
-                          if (!isValidDecimal(markupInput, { min: 0, max: 500 })) {
-                            toast.error("Markup percentage must be a valid number between 0 and 500");
-                            setMarkupInput(String(activeQuote.markupPercentage || 0));
-                            return;
-                          }
-                          const val = Number(markupInput);
-                          if (val !== Number(activeQuote.markupPercentage)) {
-                            handleUpdatePricingRules({ markupPercentage: val });
-                          }
-                        }}
-                        className="h-7 w-16 text-right text-xs bg-slate-50 font-bold"
-                      />
-                      <span className="text-slate-500 font-bold">%</span>
-                      <strong className={`min-w-[70px] text-right ${Number(activeQuote.markupAmount) < 0 ? "text-rose-600 font-semibold" : "text-slate-900"}`}>
-                        {Number(activeQuote.markupAmount) >= 0 ? `+${formatCurrency(Number(activeQuote.markupAmount))}` : formatCurrency(Number(activeQuote.markupAmount))}
-                      </strong>
-                    </div>
-                  </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-600">Agency Markup:</span>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={500}
+                            disabled={updatingPricing || isReadOnly}
+                            value={markupInput}
+                            onChange={(e) => setMarkupInput(e.target.value)}
+                            onBlur={() => {
+                              if (!isValidDecimal(markupInput, { min: 0, max: 500 })) {
+                                toast.error("Markup percentage must be a valid number between 0 and 500");
+                                setMarkupInput(String(activeQuote.markupPercentage || 0));
+                                return;
+                              }
+                              const val = Number(markupInput);
+                              if (val !== Number(activeQuote.markupPercentage)) {
+                                handleUpdatePricingRules({ markupPercentage: val });
+                              }
+                            }}
+                            className="h-7 w-16 text-right text-xs bg-slate-50 font-bold"
+                          />
+                          <span className="text-slate-500 font-bold">%</span>
+                          <strong className={`min-w-[70px] text-right ${Number(activeQuote.markupAmount) < 0 ? "text-rose-600 font-semibold" : "text-slate-900"}`}>
+                            {Number(activeQuote.markupAmount) >= 0 ? `+${formatCurrency(Number(activeQuote.markupAmount))}` : formatCurrency(Number(activeQuote.markupAmount))}
+                          </strong>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <div className="flex justify-between text-slate-600 font-medium">
                     <span>Gross Package Amount:</span>
                     <strong className="text-slate-900">
-                      {formatCurrency(Number(activeQuote.subtotal) + Number(activeQuote.markupAmount))}
+                      {formatCurrency(computeGrossPackageAmount(activeQuote))}
                     </strong>
                   </div>
 
@@ -2974,6 +3282,163 @@ export default function TripQuotationEditorPage() {
           onOpenChange={setShowQuotaDialog}
           resourceName={quotaEntityType === "QUOTATION" ? "Quotations" : "Bookings"}
         />
+
+        {/* Package Option Configuration Dialog */}
+        <Dialog open={isOptionModalOpen} onOpenChange={setIsOptionModalOpen}>
+          <DialogContent className="bg-white border-slate-200 max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-slate-900">
+                Configure {optionType === "DELUXE" ? "Deluxe" : optionType === "PREMIUM" ? "Premium" : "Luxury"} Package Option
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Select the trip hotels, vehicles, and activities included in this package option. Active RateSheet rates and common quotation markup/discount/tax rules will be applied automatically.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="font-bold text-slate-700">Customer-Facing Option Title</label>
+                <Input
+                  value={optionTitle}
+                  onChange={(e) => setOptionTitle(e.target.value)}
+                  placeholder="e.g. Deluxe Package"
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="font-bold text-slate-700">Description (Optional)</label>
+                <Textarea
+                  value={optionDescription}
+                  onChange={(e) => setOptionDescription(e.target.value)}
+                  rows={2}
+                  placeholder="Short summary for customer comparison..."
+                  className="text-xs"
+                />
+              </div>
+
+              {activeQuote?.trip?.tripHotels && activeQuote.trip.tripHotels.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-700">Trip Hotels</label>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                    {activeQuote.trip.tripHotels.map((h) => {
+                      const checked = optionHotelIds.includes(h.id);
+                      return (
+                        <label key={h.id} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setOptionHotelIds((prev) =>
+                                e.target.checked ? [...prev, h.id] : prev.filter((id) => id !== h.id)
+                              )
+                            }
+                          />
+                          <span>
+                            {h.hotel?.name || "Hotel"} — {h.roomType} ({h.rooms} rm)
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeQuote?.trip?.tripVehicles && activeQuote.trip.tripVehicles.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-700">Trip Vehicles</label>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                    {activeQuote.trip.tripVehicles.map((v) => {
+                      const checked = optionVehicleIds.includes(v.id);
+                      return (
+                        <label key={v.id} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setOptionVehicleIds((prev) =>
+                                e.target.checked ? [...prev, v.id] : prev.filter((id) => id !== v.id)
+                              )
+                            }
+                          />
+                          <span>
+                            {v.vehicleName} {v.vehicleType ? `(${v.vehicleType})` : ""}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeQuote?.trip?.tripActivities && activeQuote.trip.tripActivities.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-700">Trip Activities</label>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                    {activeQuote.trip.tripActivities.map((a) => {
+                      const checked = optionActivityIds.includes(a.id);
+                      return (
+                        <label key={a.id} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setOptionActivityIds((prev) =>
+                                e.target.checked ? [...prev, a.id] : prev.filter((id) => id !== a.id)
+                              )
+                            }
+                          />
+                          <span>{a.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsOptionModalOpen(false)}
+                disabled={optionSaving}
+                className="text-xs cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={optionSaving || !activeQuote}
+                onClick={async () => {
+                  if (!activeQuote) return;
+                  try {
+                    setOptionSaving(true);
+                    const res = await quotationClient.upsertPackageOption(activeQuote.id, {
+                      packageType: optionType,
+                      title: optionTitle.trim() || null,
+                      description: optionDescription.trim() || null,
+                      tripHotelIds: optionHotelIds,
+                      tripVehicleIds: optionVehicleIds,
+                      tripActivityIds: optionActivityIds,
+                    });
+                    if (res.success && res.data) {
+                      toast.success("Package option saved.");
+                      setQuotations((prev) =>
+                        prev.map((q) => (q.id === activeQuote.id ? res.data! : q))
+                      );
+                      setIsOptionModalOpen(false);
+                    }
+                  } catch (err: any) {
+                    toast.error(err?.message || "Failed to save package option.");
+                  } finally {
+                    setOptionSaving(false);
+                  }
+                }}
+                className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+              >
+                {optionSaving ? "Saving..." : "Save Package Option"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Global Action Confirmation Modal */}
         <ConfirmDialog

@@ -213,7 +213,7 @@ export function QuickLogModal({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent className="w-[calc(100vw-1.25rem)] sm:max-w-md max-h-[90vh] overflow-y-auto bg-white border-slate-200 shadow-xl rounded-xl p-4 sm:p-5">
-        <DialogHeader className="space-y-1">
+        <DialogHeader className="space-y-1 pr-8">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-sm">
               <Phone className="h-4 w-4" />

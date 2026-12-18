@@ -188,7 +188,8 @@ export const updateCustomerSchema = z
       .trim()
       .max(100)
       .optional()
-      .nullable(),
+      .nullable()
+      .or(z.literal("")),
     postalCode: z
       .string()
       .trim()
@@ -260,6 +261,7 @@ export const checkDuplicateCustomerSchema = z.object({
   phone: z.string().trim().optional(),
   email: z.string().trim().optional(),
   name: z.string().trim().optional(),
+  excludeCustomerId: z.string().trim().optional(),
 });
 
 export type CheckDuplicateCustomerInput = z.infer<typeof checkDuplicateCustomerSchema>;

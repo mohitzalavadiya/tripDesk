@@ -5,6 +5,7 @@ import {
   validateQueryParams,
 } from "@/lib/api";
 import { financeService } from "@/lib/services/finance-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { financeFilterSchema } from "@/lib/validation/finance-schema";
 import { NextRequest,NextResponse } from "next/server";
 
@@ -27,7 +28,11 @@ export async function GET(request: NextRequest) {
     );
     const query = validateQueryParams(financeFilterSchema, request.nextUrl.searchParams);
 
-    const csvData = await financeService.generateFinanceCsv(context.agencyId, query);
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, context.agencyId, context.dbUser.id);
+    const csvData = await financeService.generateFinanceCsv(context.agencyId, query, {
+      includeMargins: caps.allowMargins,
+      includePayables: caps.allowSupplierDisbursements,
+    });
 
     const filename = `yourtraveldesk-finance-report-${new Date().toISOString().slice(0, 10)}.csv`;
 

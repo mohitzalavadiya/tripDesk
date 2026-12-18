@@ -137,7 +137,13 @@ export const enquiryClient = {
    */
   async getEnquiries(
     params?: EnquiryQueryInput
-  ): Promise<PaginatedResponse<EnquiryWithRelations>> {
+  ): Promise<
+    PaginatedResponse<EnquiryWithRelations> & {
+      meta: PaginatedResponse<EnquiryWithRelations>["meta"] & {
+        stats?: { total: number; active: number; converted: number };
+      };
+    }
+  > {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", String(params.page));
     if (params?.limit) searchParams.set("limit", String(params.limit));
@@ -160,7 +166,13 @@ export const enquiryClient = {
       cache: "no-store",
     });
 
-    return handleResponse<PaginatedResponse<EnquiryWithRelations>>(res);
+    return handleResponse<
+      PaginatedResponse<EnquiryWithRelations> & {
+        meta: PaginatedResponse<EnquiryWithRelations>["meta"] & {
+          stats?: { total: number; active: number; converted: number };
+        };
+      }
+    >(res);
   },
 
   /**
@@ -305,7 +317,14 @@ export const enquiryClient = {
    */
   async checkDuplicate(
     params: CheckDuplicateEnquiryQuery
-  ): Promise<SingleResponse<{ duplicates: EnquiryWithRelations[]; matchCount: number }>> {
+  ): Promise<
+    SingleResponse<{
+      hasDuplicate: boolean;
+      duplicate?: EnquiryWithRelations | null;
+      duplicates?: EnquiryWithRelations[];
+      matchCount?: number;
+    }>
+  > {
     const searchParams = new URLSearchParams();
     searchParams.set("customerId", params.customerId);
     if (params.destination) searchParams.set("destination", params.destination);
@@ -319,7 +338,14 @@ export const enquiryClient = {
       cache: "no-store",
     });
 
-    return handleResponse<SingleResponse<{ duplicates: EnquiryWithRelations[]; matchCount: number }>>(res);
+    return handleResponse<
+      SingleResponse<{
+        hasDuplicate: boolean;
+        duplicate?: EnquiryWithRelations | null;
+        duplicates?: EnquiryWithRelations[];
+        matchCount?: number;
+      }>
+    >(res);
   },
 
   /**

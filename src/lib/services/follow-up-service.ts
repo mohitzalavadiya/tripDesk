@@ -14,8 +14,9 @@ FollowUpStatus,
 FollowUpType,
 Prisma,
 } from "@prisma/client";
-import { getTodayBoundaries } from "@/lib/utils/timezone";
+import { getDateRangeBoundaries, getTodayBoundaries } from "@/lib/utils/timezone";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errors";
+import { agencyAuditService } from "./agency-audit-service";
 import {
   ALL_CANONICAL_STRUCTURED_OUTCOMES,
   isValidOutcomeFormat,
@@ -58,13 +59,64 @@ export interface FollowUpSummaryStats {
   totalPending: number;
 }
 
+async function buildFollowUpEnquiryFilter(
+  agencyId: string,
+  filters?: {
+    customerId?: string;
+    assignedToUserId?: string;
+    assignedTo?: string;
+    assigneeScope?: "all" | "my";
+  },
+  authenticatedUser?: { userId: string; userName?: string | null }
+): Promise<Prisma.EnquiryWhereInput> {
+  const enquiryWhere: Prisma.EnquiryWhereInput = {
+    archivedAt: null,
+    ...(filters?.customerId ? { customerId: filters.customerId } : {}),
+  };
+
+  if (filters?.assigneeScope === "my" && authenticatedUser?.userId) {
+    const myUid = authenticatedUser.userId;
+    const myName = authenticatedUser.userName?.trim();
+    enquiryWhere.AND = [
+      {
+        OR: [
+          { assignedToUserId: myUid },
+          ...(myName ? [{ assignedTo: { equals: myName, mode: "insensitive" as const } }] : []),
+          { assignedTo: myUid },
+        ],
+      },
+      {
+        NOT: [{ assignedTo: null, assignedToUserId: null }],
+      },
+    ];
+  } else if (filters?.assignedToUserId) {
+    const targetUser =
+      typeof prisma.user?.findFirst === "function"
+        ? await prisma.user.findFirst({
+            where: { id: filters.assignedToUserId, agencyId },
+            select: { name: true, email: true },
+          })
+        : null;
+    const targetName = targetUser?.name?.trim() || targetUser?.email?.trim();
+    enquiryWhere.OR = [
+      { assignedToUserId: filters.assignedToUserId },
+      ...(targetName ? [{ assignedTo: { equals: targetName, mode: "insensitive" as const } }] : []),
+    ];
+  } else if (filters?.assignedTo) {
+    enquiryWhere.assignedTo = { equals: filters.assignedTo, mode: "insensitive" };
+  }
+
+  return enquiryWhere;
+}
+
 export const followUpService = {
   /**
    * List global agency follow-ups with scope, search, filter, and pagination
    */
   async getGlobalFollowUps(
     agencyId: string,
-    query: Partial<GlobalFollowUpQueryInput> = {}
+    query: Partial<GlobalFollowUpQueryInput> = {},
+    authenticatedUser?: { userId: string; userName?: string | null }
   ): Promise<{ data: FollowUpWithRelations[]; meta: { total: number; page: number; limit: number; totalPages: number } }> {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
@@ -78,6 +130,8 @@ export const followUpService = {
       enquiryId,
       customerId,
       assignedToUserId,
+      assignedTo,
+      assigneeScope,
       startDate,
       endDate,
       sortBy = "scheduledAt",
@@ -85,15 +139,17 @@ export const followUpService = {
     } = query;
 
     const { start: todayStart, end: todayEnd } = getTodayBoundaries("Asia/Kolkata");
+    const dateRange = getDateRangeBoundaries(startDate, endDate, "Asia/Kolkata");
+    const enquiryWhere = await buildFollowUpEnquiryFilter(
+      agencyId,
+      { customerId, assignedToUserId, assignedTo, assigneeScope },
+      authenticatedUser
+    );
 
     const where: Prisma.EnquiryFollowUpWhereInput = {
       agencyId,
       archivedAt: null,
-      enquiry: {
-        archivedAt: null,
-        ...(customerId ? { customerId } : {}),
-        ...(assignedToUserId ? { assignedToUserId } : {}),
-      },
+      enquiry: enquiryWhere,
       ...(enquiryId ? { enquiryId } : {}),
       ...(type ? { type } : {}),
       ...(priority ? { priority } : {}),
@@ -104,7 +160,8 @@ export const followUpService = {
       where.status = FollowUpStatus.PENDING;
       where.scheduledAt = {
         lt: todayStart,
-        ...(startDate ? { gte: new Date(startDate) } : {}),
+        ...(dateRange?.gte ? { gte: dateRange.gte } : {}),
+        ...(dateRange?.lte && dateRange.lte < todayStart ? { lte: dateRange.lte } : {}),
       };
     } else if (scope === "today") {
       where.status = FollowUpStatus.PENDING;
@@ -113,29 +170,21 @@ export const followUpService = {
       where.status = FollowUpStatus.PENDING;
       where.scheduledAt = {
         gt: todayEnd,
-        ...(endDate ? { lte: new Date(endDate) } : {}),
+        ...(dateRange?.gte && dateRange.gte > todayEnd ? { gte: dateRange.gte } : {}),
+        ...(dateRange?.lte ? { lte: dateRange.lte } : {}),
       };
     } else if (scope === "completed") {
       where.status = FollowUpStatus.COMPLETED;
-      if (startDate || endDate) {
-        where.scheduledAt = {
-          ...(startDate ? { gte: new Date(startDate) } : {}),
-          ...(endDate ? { lte: new Date(endDate) } : {}),
-        };
+      if (dateRange) {
+        where.scheduledAt = dateRange;
       }
     } else if (status) {
       where.status = status;
-      if (startDate || endDate) {
-        where.scheduledAt = {
-          ...(startDate ? { gte: new Date(startDate) } : {}),
-          ...(endDate ? { lte: new Date(endDate) } : {}),
-        };
+      if (dateRange) {
+        where.scheduledAt = dateRange;
       }
-    } else if (startDate || endDate) {
-      where.scheduledAt = {
-        ...(startDate ? { gte: new Date(startDate) } : {}),
-        ...(endDate ? { lte: new Date(endDate) } : {}),
-      };
+    } else if (dateRange) {
+      where.scheduledAt = dateRange;
     }
 
     // Apply Search Filter across customer name, phone, destination, enquiryNumber, notes
@@ -217,17 +266,24 @@ export const followUpService = {
    */
   async getFollowUpSummary(
     agencyId: string,
-    filters?: Partial<FollowUpSummaryQueryInput>
+    filters?: Partial<FollowUpSummaryQueryInput>,
+    authenticatedUser?: { userId: string; userName?: string | null }
   ): Promise<FollowUpSummaryStats> {
     const { start: todayStart, end: todayEnd } = getTodayBoundaries("Asia/Kolkata");
+    const enquiryWhere = await buildFollowUpEnquiryFilter(
+      agencyId,
+      {
+        assignedToUserId: filters?.assignedToUserId,
+        assignedTo: filters?.assignedTo,
+        assigneeScope: filters?.assigneeScope,
+      },
+      authenticatedUser
+    );
 
     const baseWhere: Prisma.EnquiryFollowUpWhereInput = {
       agencyId,
       archivedAt: null,
-      enquiry: {
-        archivedAt: null,
-        ...(filters?.assignedToUserId ? { assignedToUserId: filters.assignedToUserId } : {}),
-      },
+      enquiry: enquiryWhere,
       ...(filters?.type ? { type: filters.type } : {}),
       ...(filters?.priority ? { priority: filters.priority } : {}),
     };
@@ -252,13 +308,7 @@ export const followUpService = {
       ];
     }
 
-    const dateFilter =
-      filters?.startDate || filters?.endDate
-        ? {
-            ...(filters.startDate ? { gte: new Date(filters.startDate) } : {}),
-            ...(filters.endDate ? { lte: new Date(filters.endDate) } : {}),
-          }
-        : null;
+    const dateFilter = getDateRangeBoundaries(filters?.startDate, filters?.endDate, "Asia/Kolkata") ?? null;
 
     const [overdueCount, todayCount, upcomingCount, completedCount, totalPending] = await Promise.all([
       prisma.enquiryFollowUp.count({
@@ -353,7 +403,11 @@ export const followUpService = {
   /**
    * Create a new follow-up
    */
-  async createFollowUp(agencyId: string, data: CreateGlobalFollowUpInput): Promise<EnquiryFollowUp> {
+  async createFollowUp(
+    agencyId: string,
+    data: CreateGlobalFollowUpInput,
+    actor?: { userId?: string; userName?: string; role?: string }
+  ): Promise<EnquiryFollowUp> {
     if (data.outcome && !isValidOutcomeFormat(data.outcome)) {
       throw new ValidationError(
         `Invalid structured outcome code: '${data.outcome}'. Supported outcomes are: ${ALL_CANONICAL_STRUCTURED_OUTCOMES.join(", ")}`
@@ -365,7 +419,7 @@ export const followUpService = {
     });
 
     if (!enquiry) {
-      throw new Error("Enquiry not found or does not belong to this agency.");
+      throw new NotFoundError("Enquiry not found or does not belong to this agency.");
     }
 
     const scheduledDate = new Date(data.scheduledAt);
@@ -394,6 +448,23 @@ export const followUpService = {
         }
       }
 
+      if (actor?.userId || actor?.userName) {
+        await agencyAuditService.logEvent({
+          agencyId,
+          actorUserId: actor?.userId || "SYSTEM",
+          action: "FOLLOW_UP_CREATED",
+          entityType: "ENQUIRY",
+          entityId: data.enquiryId,
+          metadata: {
+            actorName: actor?.userName || "Team Member",
+            actorRole: actor?.role,
+            followUpId: followUp.id,
+            scheduledAt: scheduledDate.toISOString(),
+            summary: `${followUp.type} follow-up scheduled for ${scheduledDate.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}`,
+          },
+        }, tx).catch(() => {});
+      }
+
       return followUp;
     });
   },
@@ -406,7 +477,8 @@ export const followUpService = {
     agencyId: string,
     followUpId: string,
     data: CompleteFollowUpInput,
-    completedBy?: string
+    completedBy?: string,
+    actor?: { userId?: string; userName?: string; role?: string }
   ): Promise<{ completed: EnquiryFollowUp; nextFollowUp?: EnquiryFollowUp | null }> {
     const followUp = await prisma.enquiryFollowUp.findFirst({
       where: { id: followUpId, agencyId, archivedAt: null },
@@ -495,6 +567,23 @@ export const followUpService = {
         },
       });
 
+      if (actor?.userId || completedBy) {
+        await agencyAuditService.logEvent({
+          agencyId,
+          actorUserId: actor?.userId || completedBy || "SYSTEM",
+          action: "FOLLOW_UP_COMPLETED",
+          entityType: "ENQUIRY",
+          entityId: followUp.enquiryId,
+          metadata: {
+            actorName: actor?.userName || "Team Member",
+            actorRole: actor?.role,
+            followUpId,
+            outcome: data.outcome || followUp.outcome || null,
+            summary: `${followUp.type} follow-up completed${data.outcome ? ` • ${data.outcome}` : ""}`,
+          },
+        }, tx).catch(() => {});
+      }
+
       return {
         completed: {
           ...completed,
@@ -516,18 +605,26 @@ export const followUpService = {
   async rescheduleFollowUp(
     agencyId: string,
     followUpId: string,
-    data: RescheduleFollowUpInput
+    data: RescheduleFollowUpInput,
+    actor?: { userId?: string; userName?: string; role?: string }
   ): Promise<EnquiryFollowUp> {
     const followUp = await prisma.enquiryFollowUp.findFirst({
       where: { id: followUpId, agencyId, archivedAt: null },
+      include: { enquiry: { select: { archivedAt: true } } },
     });
 
-    if (!followUp) {
-      throw new Error("Follow-up not found.");
+    if (!followUp || followUp.enquiry?.archivedAt) {
+      throw new NotFoundError("Follow-up not found.");
+    }
+
+    if (followUp.status !== FollowUpStatus.PENDING) {
+      throw new ValidationError(
+        `Cannot reschedule follow-up: task is already ${followUp.status.toLowerCase()}.`
+      );
     }
 
     const newDate = new Date(data.scheduledAt);
-    const updatedNotes = [followUp.notes, data.notes ? `[Rescheduled to ${newDate.toLocaleDateString("en-IN")}]: ${data.notes}` : null]
+    const updatedNotes = [followUp.notes, data.notes ? `[Rescheduled to ${newDate.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}]: ${data.notes}` : null]
       .filter(Boolean)
       .join("\n");
 
@@ -559,6 +656,23 @@ export const followUpService = {
         },
       });
 
+      if (actor?.userId || actor?.userName) {
+        await agencyAuditService.logEvent({
+          agencyId,
+          actorUserId: actor?.userId || "SYSTEM",
+          action: "FOLLOW_UP_RESCHEDULED",
+          entityType: "ENQUIRY",
+          entityId: followUp.enquiryId,
+          metadata: {
+            actorName: actor?.userName || "Team Member",
+            actorRole: actor?.role,
+            followUpId,
+            scheduledAt: newDate.toISOString(),
+            summary: `${followUp.type} follow-up rescheduled to ${newDate.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}`,
+          },
+        }, tx).catch(() => {});
+      }
+
       return updated;
     });
   },
@@ -569,14 +683,22 @@ export const followUpService = {
   async cancelFollowUp(
     agencyId: string,
     followUpId: string,
-    data: CancelFollowUpInput
+    data: CancelFollowUpInput,
+    actor?: { userId?: string; userName?: string; role?: string }
   ): Promise<EnquiryFollowUp> {
     const followUp = await prisma.enquiryFollowUp.findFirst({
       where: { id: followUpId, agencyId, archivedAt: null },
+      include: { enquiry: { select: { archivedAt: true } } },
     });
 
-    if (!followUp) {
-      throw new Error("Follow-up not found.");
+    if (!followUp || followUp.enquiry?.archivedAt) {
+      throw new NotFoundError("Follow-up not found.");
+    }
+
+    if (followUp.status !== FollowUpStatus.PENDING) {
+      throw new ValidationError(
+        `Cannot cancel follow-up: task is already ${followUp.status.toLowerCase()}.`
+      );
     }
 
     const updatedNotes = [followUp.notes, data.reason ? `[Cancelled]: ${data.reason}` : null]
@@ -609,6 +731,23 @@ export const followUpService = {
           nextFollowUpAt: nextPending ? nextPending.scheduledAt : null,
         },
       });
+
+      if (actor?.userId || actor?.userName) {
+        await agencyAuditService.logEvent({
+          agencyId,
+          actorUserId: actor?.userId || "SYSTEM",
+          action: "FOLLOW_UP_CANCELLED",
+          entityType: "ENQUIRY",
+          entityId: followUp.enquiryId,
+          metadata: {
+            actorName: actor?.userName || "Team Member",
+            actorRole: actor?.role,
+            followUpId,
+            reason: data.reason,
+            summary: `${followUp.type} follow-up cancelled`,
+          },
+        }, tx).catch(() => {});
+      }
 
       return updated;
     });

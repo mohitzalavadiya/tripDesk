@@ -597,17 +597,19 @@ function DraggableEnquiryCard({
                   <span>Quick Log Interaction</span>
                 </DropdownMenuItem>
 
-                <DropdownMenuItem
-                  disabled={isReadOnly}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAssign?.(enq);
-                  }}
-                  className="cursor-pointer text-indigo-700 font-medium gap-1.5"
-                >
-                  <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
-                  <span>Reassign Lead</span>
-                </DropdownMenuItem>
+                {onAssign && (
+                  <DropdownMenuItem
+                    disabled={isReadOnly}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAssign(enq);
+                    }}
+                    className="cursor-pointer text-indigo-700 font-medium gap-1.5"
+                  >
+                    <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>Reassign Lead</span>
+                  </DropdownMenuItem>
+                )}
 
                 {enq.convertedTripId ? (
                   <DropdownMenuItem
@@ -879,13 +881,13 @@ function DraggableEnquiryCard({
             <button
               type="button"
               data-no-dnd="true"
-              disabled={isReadOnly}
+              disabled={isReadOnly || !onAssign}
               onClick={(e) => {
                 e.stopPropagation();
                 onAssign?.(enq);
               }}
               className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[8.5px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer truncate max-w-[85px] disabled:cursor-default shrink-0"
-              title={`Assigned to ${enq.assignedTo}. Click to reassign.`}
+              title={onAssign ? `Assigned to ${enq.assignedTo}. Click to reassign.` : `Assigned to ${enq.assignedTo}`}
             >
               <span className="h-3 w-3 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[7px] font-bold shrink-0">
                 {enq.assignedTo.slice(0, 1).toUpperCase()}
@@ -896,13 +898,13 @@ function DraggableEnquiryCard({
             <button
               type="button"
               data-no-dnd="true"
-              disabled={isReadOnly}
+              disabled={isReadOnly || !onAssign}
               onClick={(e) => {
                 e.stopPropagation();
                 onAssign?.(enq);
               }}
               className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors cursor-pointer disabled:cursor-default shrink-0"
-              title="Unassigned lead. Click to assign an owner."
+              title={onAssign ? "Unassigned lead. Click to assign an owner." : "Unassigned lead"}
             >
               <UserX className="h-2 w-2 text-amber-500" />
               <span>Unassigned</span>
@@ -1181,12 +1183,26 @@ export function EnquiryPipeline({
     }
   };
 
+  const [showClosedStages, setShowClosedStages] = React.useState(false);
+  const closedLeadsCount = React.useMemo(
+    () => enquiries.filter((e) => e.status === "LOST" || e.status === "CANCELLED").length,
+    [enquiries]
+  );
+
+  const visibleStages = React.useMemo(
+    () =>
+      showClosedStages || (enquiries.length > 0 && closedLeadsCount === enquiries.length)
+        ? PIPELINE_STAGES
+        : PIPELINE_STAGES.filter((s) => s.status !== "LOST" && s.status !== "CANCELLED"),
+    [showClosedStages, enquiries.length, closedLeadsCount]
+  );
+
   const kanbanColumns = (
     <div
       ref={boardRef}
       className="flex gap-3.5 overflow-x-auto pb-4 pt-1 min-h-[340px] kanban-scrollbar select-none"
     >
-      {PIPELINE_STAGES.map((stage) => {
+      {visibleStages.map((stage) => {
         const stageEnquiries = enquiries.filter(
           (e) => (optimisticStatusMap[e.id] ?? e.status) === stage.status
         );
@@ -1232,6 +1248,19 @@ export function EnquiryPipeline({
 
   return (
     <div className="space-y-2">
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => setShowClosedStages((v) => !v)}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+            showClosedStages
+              ? "bg-slate-900 text-white border-slate-900"
+              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+          }`}
+        >
+          {showClosedStages ? "Hide" : "Show"} Lost &amp; Cancelled ({closedLeadsCount})
+        </button>
+      </div>
       {/* Horizontal Kanban Columns Container with DndContext */}
       {isMounted ? (
         <DndContext

@@ -609,6 +609,11 @@ export const financeService = {
         );
       }
 
+      const isStaffActor = actor?.role === "AGENCY_STAFF";
+      const initialStatus = isStaffActor ? PaymentStatus.PENDING : PaymentStatus.COMPLETED;
+      const effectiveReceivedBy =
+        isStaffActor && actor?.userId ? actor.userId : input.receivedBy;
+
       const p = await tx.payment.create({
         data: {
           agencyId,
@@ -622,17 +627,19 @@ export const financeService = {
           currency: booking.currency || "INR",
           paymentMethod: input.paymentMethod,
           paymentDate: input.paymentDate ? new Date(input.paymentDate) : new Date(),
-          status: PaymentStatus.COMPLETED,
+          status: initialStatus,
           referenceNumber: input.referenceNumber,
           receiptNumber: input.receiptNumber,
-          receivedBy: input.receivedBy,
+          receivedBy: effectiveReceivedBy,
           notes: notesWithIdempotency,
         },
         select: PAYMENT_SCALAR_SELECT,
       });
 
-      // Recalculate booking totals
-      await this.recalculateBookingBalances(booking.id, tx);
+      // Recalculate booking totals ONLY for settled COMPLETED payments
+      if (initialStatus === PaymentStatus.COMPLETED) {
+        await this.recalculateBookingBalances(booking.id, tx);
+      }
 
       // Log timeline audit event if linked to an operation
       if (booking.tripOperation) {
@@ -640,8 +647,8 @@ export const financeService = {
           data: {
             agencyId,
             tripOperationId: booking.tripOperation.id,
-            eventType: "CUSTOMER_PAYMENT_RECORDED",
-            description: `Recorded customer payment ${paymentNumber} of ₹${input.amount.toLocaleString(
+            eventType: initialStatus === PaymentStatus.PENDING ? "CUSTOMER_PAYMENT_SUBMITTED" : "CUSTOMER_PAYMENT_RECORDED",
+            description: `${initialStatus === PaymentStatus.PENDING ? "Submitted pending customer receipt" : "Recorded customer payment"} ${paymentNumber} of ₹${input.amount.toLocaleString(
               "en-IN"
             )} via ${input.paymentMethod}.`,
             metadata: {
@@ -2309,12 +2316,24 @@ export const financeService = {
   /**
    * Generate sanitized financial CSV export
    */
-  async generateFinanceCsv(agencyId: string, filters: FinanceFilterInput = { preset: "LAST_30_DAYS" }): Promise<string> {
+  async generateFinanceCsv(
+    agencyId: string,
+    filters: FinanceFilterInput = { preset: "LAST_30_DAYS" },
+    options?: { includeMargins?: boolean; includePayables?: boolean }
+  ): Promise<string> {
+    const includeMargins = options?.includeMargins !== false;
+    const includePayables = options?.includePayables !== false;
     const dashboard = await this.getFinanceDashboard(agencyId, filters);
 
     const escape = (val: unknown) => {
       if (val === null || val === undefined) return '""';
-      const str = String(val).replace(/"/g, '""');
+      if (typeof val === "number") {
+        return Number.isFinite(val) ? `"${val}"` : '""';
+      }
+      let str = String(val).replace(/"/g, '""');
+      if (/^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str.trim())) {
+        str = `'${str}`;
+      }
       return `"${str}"`;
     };
 
@@ -2334,13 +2353,17 @@ export const financeService = {
     rows.push([escape("Total Sales / Revenue"), escape(dashboard.kpis.totalSales)].join(","));
     rows.push([escape("Amount Received (Net)"), escape(dashboard.kpis.amountReceived)].join(","));
     rows.push([escape("Customer Outstanding"), escape(dashboard.kpis.customerOutstanding)].join(","));
-    rows.push([escape("Supplier Payable"), escape(dashboard.kpis.supplierPayable)].join(","));
-    rows.push([escape("Supplier Paid"), escape(dashboard.kpis.supplierPaid)].join(","));
-    rows.push([escape("Supplier Outstanding"), escape(dashboard.kpis.supplierOutstanding)].join(","));
+    if (includePayables) {
+      rows.push([escape("Supplier Payable"), escape(dashboard.kpis.supplierPayable)].join(","));
+      rows.push([escape("Supplier Paid"), escape(dashboard.kpis.supplierPaid)].join(","));
+      rows.push([escape("Supplier Outstanding"), escape(dashboard.kpis.supplierOutstanding)].join(","));
+    }
     rows.push([escape("Operational Expenses"), escape(dashboard.kpis.operationalExpenses)].join(","));
-    rows.push([escape("Gross Profit"), escape(dashboard.kpis.grossProfit)].join(","));
-    rows.push([escape("Profit Margin %"), escape(`${dashboard.kpis.profitMarginPercent}%`)].join(","));
-    rows.push([escape("Net Cash Position"), escape(dashboard.kpis.netCashPosition)].join(","));
+    if (includeMargins) {
+      rows.push([escape("Gross Profit"), escape(dashboard.kpis.grossProfit)].join(","));
+      rows.push([escape("Profit Margin %"), escape(`${dashboard.kpis.profitMarginPercent}%`)].join(","));
+      rows.push([escape("Net Cash Position"), escape(dashboard.kpis.netCashPosition)].join(","));
+    }
     rows.push("");
 
     // Section 2: Customer Receivables
@@ -2371,33 +2394,35 @@ export const financeService = {
     rows.push("");
 
     // Section 3: Supplier Payables
-    rows.push(escape("=== SUPPLIER PAYABLES ==="));
-    rows.push([
-      escape("Payable Number"),
-      escape("Supplier Name"),
-      escape("Category"),
-      escape("Description"),
-      escape("Actual Amount"),
-      escape("Paid Amount"),
-      escape("Outstanding"),
-      escape("Status"),
-      escape("Due Date"),
-    ].join(","));
-
-    for (const sp of dashboard.supplierPayables.items) {
+    if (includePayables) {
+      rows.push(escape("=== SUPPLIER PAYABLES ==="));
       rows.push([
-        escape(sp.payableNumber),
-        escape(sp.supplierName),
-        escape(sp.serviceType),
-        escape(sp.description),
-        escape(sp.actualAmount),
-        escape(sp.paidAmount),
-        escape(sp.outstandingAmount),
-        escape(sp.status),
-        escape(sp.dueDate ? sp.dueDate.slice(0, 10) : "N/A"),
+        escape("Payable Number"),
+        escape("Supplier Name"),
+        escape("Category"),
+        escape("Description"),
+        escape("Actual Amount"),
+        escape("Paid Amount"),
+        escape("Outstanding"),
+        escape("Status"),
+        escape("Due Date"),
       ].join(","));
+
+      for (const sp of dashboard.supplierPayables.items) {
+        rows.push([
+          escape(sp.payableNumber),
+          escape(sp.supplierName),
+          escape(sp.serviceType),
+          escape(sp.description),
+          escape(sp.actualAmount),
+          escape(sp.paidAmount),
+          escape(sp.outstandingAmount),
+          escape(sp.status),
+          escape(sp.dueDate ? sp.dueDate.slice(0, 10) : "N/A"),
+        ].join(","));
+      }
+      rows.push("");
     }
-    rows.push("");
 
     // Section 4: Transactions Ledger
     rows.push(escape("=== TRANSACTIONS LEDGER ==="));

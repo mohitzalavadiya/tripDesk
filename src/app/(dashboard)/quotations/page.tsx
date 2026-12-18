@@ -126,7 +126,14 @@ export default function QuotationsPage() {
     );
   }
 
+  return <QuotationsPageContent />;
+}
+
+function QuotationsPageContent() {
   const router = useRouter();
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
+  const canCreateQuotation = !isAgencyStaff || hasStaffPermission("QUOTATIONS", "create");
+  const canDeleteQuotation = !isAgencyStaff || hasStaffPermission("QUOTATIONS", "delete");
   const { canCreate, overview, isReadOnly: subReadOnly, readOnlyReason } = useSubscription();
 
   // Data states
@@ -287,8 +294,8 @@ export default function QuotationsPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
+    <div className="min-h-[calc(100vh-64px)] w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-4">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Quotations & Proposals" />}
 
@@ -347,16 +354,18 @@ export default function QuotationsPage() {
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-3 z-10 w-full sm:w-auto lg:self-center">
-            <Button
-              onClick={handleGenerateQuotation}
-              disabled={isReadOnly}
-              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              Generate from Trip
-            </Button>
-          </div>
+          {canCreateQuotation && (
+            <div className="flex items-center gap-3 z-10 w-full sm:w-auto lg:self-center min-w-0">
+              <Button
+                onClick={handleGenerateQuotation}
+                disabled={isReadOnly}
+                className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                Generate from Trip
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Master Card (Filter Bar + Table) */}
@@ -542,14 +551,16 @@ export default function QuotationsPage() {
                                       Open Public Link
                                     </DropdownMenuItem>
                                   )}
-                                  <DropdownMenuItem
-                                    onClick={() => handleDelete(q.id, q.quotationNumber)}
-                                    disabled={isReadOnly || deletingId === q.id}
-                                    className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                  >
-                                    <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                    {deletingId === q.id ? "Archiving..." : "Archive Quotation"}
-                                  </DropdownMenuItem>
+                                  {canDeleteQuotation && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleDelete(q.id, q.quotationNumber)}
+                                      disabled={isReadOnly || deletingId === q.id}
+                                      className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
+                                    >
+                                      <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
+                                      {deletingId === q.id ? "Archiving..." : "Archive Quotation"}
+                                    </DropdownMenuItem>
+                                  )}
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -569,12 +580,14 @@ export default function QuotationsPage() {
                     onClick={() => router.push(`/trips/${q.tripId}/quotation`)}
                     className="p-4 space-y-2.5 hover:bg-slate-50/50 cursor-pointer active:bg-slate-100 transition-colors"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="font-bold text-slate-900 text-xs">{q.quotationNumber}</h4>
-                        <p className="text-[11px] text-slate-500">{q.trip?.title} • {q.customer?.name}</p>
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-bold text-slate-900 text-xs truncate">{q.quotationNumber}</h4>
+                        <p className="text-[11px] text-slate-500 truncate">{q.trip?.title} • {q.customer?.name}</p>
                       </div>
-                      <QuotationStatusBadge status={q.status} />
+                      <div className="shrink-0">
+                        <QuotationStatusBadge status={q.status} />
+                      </div>
                     </div>
                     <div className="flex items-center justify-between text-xs font-bold text-slate-900 pt-1">
                       <span>{formatCurrency(Number(q.finalAmount))}</span>

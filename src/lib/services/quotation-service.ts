@@ -24,14 +24,17 @@ GenerateTripQuotationInput,
 QuotationQueryInput,
 RequestChangesInput,
 UpdateQuotationInput,
+UpsertPackageOptionInput,
 } from "@/lib/validation/quotation-schema";
 import {
 EnquiryStatus,
 GstTreatment,
+PackageOptionType,
 Prisma,
 ProposalItemType,
 Quotation,
 QuotationItem,
+QuotationPackageOption,
 QuotationPaymentMilestone,
 QuotationProposalItem,
 QuotationStatus,
@@ -139,6 +142,7 @@ export type QuotationWithRelations = Quotation & {
     }>;
   };
   items: QuotationItem[];
+  packageOptions?: Array<QuotationPackageOption & { items: QuotationItem[] }>;
   proposalItems: QuotationProposalItem[];
   paymentMilestones: QuotationPaymentMilestone[];
   bookings?: Array<{
@@ -424,6 +428,10 @@ export const quotationService = {
           items: {
             orderBy: { sortOrder: "asc" },
           },
+          packageOptions: {
+            orderBy: { sortOrder: "asc" },
+            include: { items: { orderBy: { sortOrder: "asc" } } },
+          },
           proposalItems: {
             orderBy: { sortOrder: "asc" },
           },
@@ -564,6 +572,10 @@ export const quotationService = {
         items: {
           orderBy: { sortOrder: "asc" },
         },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          include: { items: { orderBy: { sortOrder: "asc" } } },
+        },
         proposalItems: {
           orderBy: { sortOrder: "asc" },
         },
@@ -699,6 +711,10 @@ export const quotationService = {
         },
         items: {
           orderBy: { sortOrder: "asc" },
+        },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          include: { items: { orderBy: { sortOrder: "asc" } } },
         },
         proposalItems: {
           orderBy: { sortOrder: "asc" },
@@ -901,6 +917,10 @@ export const quotationService = {
         },
         items: {
           orderBy: { sortOrder: "asc" },
+        },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          include: { items: { orderBy: { sortOrder: "asc" } } },
         },
         proposalItems: {
           orderBy: { sortOrder: "asc" },
@@ -1129,6 +1149,10 @@ export const quotationService = {
         items: {
           orderBy: { sortOrder: "asc" },
         },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          include: { items: { orderBy: { sortOrder: "asc" } } },
+        },
         proposalItems: {
           orderBy: { sortOrder: "asc" },
         },
@@ -1140,6 +1164,38 @@ export const quotationService = {
 
     // Synchronize percentage-based payment milestones with updated finalAmount
     await this.syncPaymentMilestones(id, Number(taxResult.finalAmount));
+
+    // When a quotation is explicitly marked SENT, advance an unambiguous active enquiry to QUOTATION_SENT
+    if (data.status === QuotationStatus.SENT) {
+      const linkedEnquiries = await prisma.enquiry.findMany({
+        where: {
+          agencyId,
+          convertedTripId: existing.tripId,
+          archivedAt: null,
+          status: {
+            in: [
+              EnquiryStatus.NEW,
+              EnquiryStatus.CONTACTED,
+              EnquiryStatus.QUALIFIED,
+              EnquiryStatus.FOLLOW_UP,
+              EnquiryStatus.QUOTATION_SENT,
+            ],
+          },
+        },
+        select: { id: true, status: true },
+      });
+      if (linkedEnquiries.length === 1) {
+        await prisma.enquiry.update({
+          where: { id: linkedEnquiries[0].id },
+          data: {
+            convertedQuotationId: id,
+            ...(linkedEnquiries[0].status !== EnquiryStatus.QUOTATION_SENT
+              ? { status: EnquiryStatus.QUOTATION_SENT }
+              : {}),
+          },
+        });
+      }
+    }
 
     const refreshed = await prisma.quotation.findUnique({
       where: { id },
@@ -1242,6 +1298,10 @@ export const quotationService = {
         },
         items: {
           orderBy: { sortOrder: "asc" },
+        },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          include: { items: { orderBy: { sortOrder: "asc" } } },
         },
         proposalItems: {
           orderBy: { sortOrder: "asc" },
@@ -1632,6 +1692,10 @@ export const quotationService = {
           items: {
             orderBy: { sortOrder: "asc" },
           },
+          packageOptions: {
+            orderBy: { sortOrder: "asc" },
+            include: { items: { orderBy: { sortOrder: "asc" } } },
+          },
           proposalItems: {
             orderBy: { sortOrder: "asc" },
           },
@@ -1672,6 +1736,9 @@ export const quotationService = {
       where: { id: quotationId, agencyId, archivedAt: null },
       include: {
         items: true,
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+        },
         proposalItems: true,
         paymentMilestones: true,
       },
@@ -1731,26 +1798,28 @@ export const quotationService = {
           privacyPolicy: existing.privacyPolicy,
           shareToken: newShareToken,
           items: {
-            create: existing.items.map((i) => ({
-              type: i.type,
-              category: i.category,
-              sourceType: i.sourceType,
-              sourceId: i.sourceId,
-              name: i.name,
-              description: i.description,
-              quantity: i.quantity,
-              unit: i.unit,
-              unitPrice: i.unitPrice,
-              costPrice: i.costPrice,
-              markupPercentage: i.markupPercentage,
-              sellingPrice: i.sellingPrice,
-              totalPrice: i.totalPrice,
-              discount: i.discount,
-              tax: i.tax,
-              isOptional: i.isOptional,
-              sortOrder: i.sortOrder,
-              notes: i.notes,
-            })),
+            create: existing.items
+              .filter((i) => !i.packageOptionId)
+              .map((i) => ({
+                type: i.type,
+                category: i.category,
+                sourceType: i.sourceType,
+                sourceId: i.sourceId,
+                name: i.name,
+                description: i.description,
+                quantity: i.quantity,
+                unit: i.unit,
+                unitPrice: i.unitPrice,
+                costPrice: i.costPrice,
+                markupPercentage: i.markupPercentage,
+                sellingPrice: i.sellingPrice,
+                totalPrice: i.totalPrice,
+                discount: i.discount,
+                tax: i.tax,
+                isOptional: i.isOptional,
+                sortOrder: i.sortOrder,
+                notes: i.notes,
+              })),
           },
           proposalItems: {
             create: existing.proposalItems.map((p) => ({
@@ -1871,6 +1940,10 @@ export const quotationService = {
           items: {
             orderBy: { sortOrder: "asc" },
           },
+          packageOptions: {
+            orderBy: { sortOrder: "asc" },
+            include: { items: { orderBy: { sortOrder: "asc" } } },
+          },
           proposalItems: {
             orderBy: { sortOrder: "asc" },
           },
@@ -1880,10 +1953,79 @@ export const quotationService = {
         },
       });
 
+      // Clone package options & their option-scoped items
+      for (const opt of existing.packageOptions || []) {
+        const clonedOpt = await tx.quotationPackageOption.create({
+          data: {
+            agencyId,
+            quotationId: q.id,
+            packageType: opt.packageType,
+            title: opt.title,
+            description: opt.description,
+            sortOrder: opt.sortOrder,
+            subtotal: opt.subtotal,
+            markupAmount: opt.markupAmount,
+            discountAmount: opt.discountAmount,
+            taxableAmount: opt.taxableAmount,
+            taxAmount: opt.taxAmount,
+            cgstAmount: opt.cgstAmount,
+            sgstAmount: opt.sgstAmount,
+            igstAmount: opt.igstAmount,
+            finalAmount: opt.finalAmount,
+            isAccepted: false,
+            acceptedAt: null,
+          },
+        });
+        const optItems = existing.items.filter((i) => i.packageOptionId === opt.id);
+        if (optItems.length > 0) {
+          await tx.quotationItem.createMany({
+            data: optItems.map((i) => ({
+              quotationId: q.id,
+              packageOptionId: clonedOpt.id,
+              type: i.type,
+              category: i.category,
+              sourceType: i.sourceType,
+              sourceId: i.sourceId,
+              name: i.name,
+              description: i.description,
+              quantity: i.quantity,
+              unit: i.unit,
+              unitPrice: i.unitPrice,
+              costPrice: i.costPrice,
+              markupPercentage: i.markupPercentage,
+              sellingPrice: i.sellingPrice,
+              totalPrice: i.totalPrice,
+              discount: i.discount,
+              tax: i.tax,
+              isOptional: i.isOptional,
+              sortOrder: i.sortOrder,
+              notes: i.notes,
+            })),
+          });
+        }
+      }
+
+      // Update unambiguous linked active enquiry to point to latest quotation version
+      const linkedEnquiries = await tx.enquiry.findMany({
+        where: {
+          agencyId,
+          convertedTripId: existing.tripId,
+          archivedAt: null,
+          status: { notIn: [EnquiryStatus.CONVERTED, EnquiryStatus.LOST, EnquiryStatus.CANCELLED] },
+        },
+        select: { id: true },
+      });
+      if (linkedEnquiries.length === 1) {
+        await tx.enquiry.update({
+          where: { id: linkedEnquiries[0].id },
+          data: { convertedQuotationId: q.id },
+        });
+      }
+
       return q;
     }, { timeout: 15000, maxWait: 10000 });
 
-    return newQuotation as QuotationWithRelations;
+    return (await this.getQuotation(agencyId, newQuotation.id)) || (newQuotation as QuotationWithRelations);
   },
 
   // ──────────────────────── LINE ITEMS ─────────────────────────
@@ -2113,14 +2255,14 @@ export const quotationService = {
   async recalculateQuotationTotals(quotationId: string, tx?: Prisma.TransactionClient): Promise<void> {
     const db = tx || prisma;
     const items = await db.quotationItem.findMany({
-      where: { quotationId, isOptional: false },
+      where: { quotationId, packageOptionId: null, isOptional: false },
     });
 
     const quote = await db.quotation.findUniqueOrThrow({
       where: { id: quotationId },
     });
 
-    // 1. RateSheet Base Subtotal = Aggregate of all line item RateSheet base amounts
+    // 1. RateSheet Base Subtotal = Aggregate of quotation-level line item RateSheet base amounts
     const subtotal = items.reduce((acc, i) => {
       const lineBase = Number(i.costPrice || (Number(i.unitPrice || 0) * (i.quantity || 1)));
       return acc + lineBase;
@@ -2173,8 +2315,280 @@ export const quotationService = {
       },
     });
 
+    // Recalculate all package options on this quotation using the exact same common markup, discount, and tax rules
+    const packageOptions = db.quotationPackageOption?.findMany
+      ? await db.quotationPackageOption.findMany({
+          where: { quotationId },
+          include: {
+            items: {
+              where: { isOptional: false },
+            },
+          },
+        })
+      : [];
+
+    for (const opt of packageOptions) {
+      const optSubtotal = opt.items.reduce((acc, i) => {
+        const lineBase = Number(i.costPrice || (Number(i.unitPrice || 0) * (i.quantity || 1)));
+        return acc + lineBase;
+      }, 0);
+      const optMarkupAmount = Math.round((optSubtotal * markupPct) / 100);
+      const optGross = optSubtotal + optMarkupAmount;
+      const optDiscountAmount = Math.round((optGross * discountPct) / 100);
+      const optAfterDiscount = Math.max(0, optGross - optDiscountAmount);
+      const optTax = taxService.calculate({
+        amount: optAfterDiscount,
+        taxRate: effectiveTaxRate,
+        taxMode: effectiveTaxMode,
+        gstTreatment: effectiveGstTreatment,
+      });
+
+      await db.quotationPackageOption.update({
+        where: { id: opt.id },
+        data: {
+          subtotal: new Prisma.Decimal(optSubtotal),
+          markupAmount: new Prisma.Decimal(optMarkupAmount),
+          discountAmount: new Prisma.Decimal(optDiscountAmount),
+          taxableAmount: new Prisma.Decimal(optTax.taxableAmount.toString()),
+          taxAmount: new Prisma.Decimal(optTax.taxAmount.toString()),
+          cgstAmount: new Prisma.Decimal(optTax.cgstAmount.toString()),
+          sgstAmount: new Prisma.Decimal(optTax.sgstAmount.toString()),
+          igstAmount: new Prisma.Decimal(optTax.igstAmount.toString()),
+          finalAmount: new Prisma.Decimal(optTax.finalAmount.toString()),
+        },
+      });
+    }
+
     // Synchronize percentage-based payment milestones with updated finalAmount
     await this.syncPaymentMilestones(quotationId, Number(taxCalc.finalAmount), db);
+  },
+
+  /**
+   * Create or update one of the 3 allowed package options (DELUXE, PREMIUM, LUXURY)
+   * inside a single editable quotation, using active RateSheet / Trip costing.
+   */
+  async upsertPackageOption(
+    agencyId: string,
+    quotationId: string,
+    input: UpsertPackageOptionInput
+  ): Promise<QuotationWithRelations> {
+    const quotation = await prisma.quotation.findFirst({
+      where: { id: quotationId, agencyId, archivedAt: null },
+      include: {
+        bookings: { where: { archivedAt: null }, select: { id: true } },
+      },
+    });
+
+    if (!quotation) {
+      throw new Error("Quotation not found.");
+    }
+
+    if (
+      quotation.status === QuotationStatus.ACCEPTED ||
+      quotation.status === QuotationStatus.REJECTED ||
+      quotation.status === QuotationStatus.EXPIRED ||
+      quotation.bookings.length > 0
+    ) {
+      throw new Error("Locked quotations cannot be modified. Fork a new version to edit package options.");
+    }
+
+    const newerVersion = await prisma.quotation.findFirst({
+      where: {
+        agencyId,
+        quotationNumber: quotation.quotationNumber,
+        version: { gt: quotation.version },
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+    if (newerVersion) {
+      throw new Error("Historical quotation snapshots cannot be modified. Open or fork the latest version.");
+    }
+
+    const costing = await tripCostingService.calculateTripCosting(agencyId, quotation.tripId);
+    if (!costing) {
+      throw new Error("Associated trip not found.");
+    }
+
+    const selectedHotels = (input.tripHotelIds || []).map((id) => {
+      const found = costing.hotels.find((h) => h.id === id);
+      if (!found) throw new Error(`Selected trip hotel (${id}) does not belong to this trip.`);
+      return found;
+    });
+    const selectedVehicles = (input.tripVehicleIds || []).map((id) => {
+      const found = costing.vehicles.find((v) => v.id === id);
+      if (!found) throw new Error(`Selected trip vehicle (${id}) does not belong to this trip.`);
+      return found;
+    });
+    const selectedActivities = (input.tripActivityIds || []).map((id) => {
+      const found = costing.activities.find((a) => a.id === id);
+      if (!found) throw new Error(`Selected trip activity (${id}) does not belong to this trip.`);
+      return found;
+    });
+
+    const sortMap: Record<PackageOptionType, number> = {
+      DELUXE: 0,
+      PREMIUM: 1,
+      LUXURY: 2,
+    };
+    const labelMap: Record<PackageOptionType, string> = {
+      DELUXE: "Deluxe Package",
+      PREMIUM: "Premium Package",
+      LUXURY: "Luxury Package",
+    };
+
+    await prisma.$transaction(async (tx) => {
+      const option = await tx.quotationPackageOption.upsert({
+        where: {
+          quotationId_packageType: {
+            quotationId,
+            packageType: input.packageType,
+          },
+        },
+        create: {
+          agencyId,
+          quotationId,
+          packageType: input.packageType,
+          title: input.title?.trim() || labelMap[input.packageType],
+          description: input.description?.trim() || null,
+          sortOrder: sortMap[input.packageType],
+        },
+        update: {
+          title: input.title?.trim() || labelMap[input.packageType],
+          description: input.description?.trim() || null,
+          sortOrder: sortMap[input.packageType],
+        },
+      });
+
+      await tx.quotationItem.deleteMany({
+        where: { quotationId, packageOptionId: option.id },
+      });
+
+      const optionItems: Array<Prisma.QuotationItemCreateManyInput> = [];
+      let sortIdx = 0;
+
+      for (const h of selectedHotels) {
+        optionItems.push({
+          quotationId,
+          packageOptionId: option.id,
+          type: "HOTEL",
+          category: "Accommodation",
+          sourceType: "TRIP_HOTEL",
+          sourceId: h.id,
+          name: h.hotelName,
+          description: `${h.roomType}${h.mealPlan ? ` (${h.mealPlan})` : ""} • ${h.nights} night(s) • ${h.rooms} room(s)`,
+          quantity: h.nights * h.rooms,
+          unit: "Night",
+          unitPrice: new Prisma.Decimal(h.nightlyRate),
+          costPrice: new Prisma.Decimal(h.totalCost),
+          markupPercentage: new Prisma.Decimal(0),
+          sellingPrice: new Prisma.Decimal(h.totalCost),
+          totalPrice: new Prisma.Decimal(h.totalCost),
+          sortOrder: sortIdx++,
+          notes: h.rateSource === "RATE_SHEET" && h.rateSheetNumber ? `RateSheet ${h.rateSheetNumber}` : "Trip Snapshot",
+        });
+      }
+
+      for (const v of selectedVehicles) {
+        optionItems.push({
+          quotationId,
+          packageOptionId: option.id,
+          type: "VEHICLE",
+          category: "Transport",
+          sourceType: "TRIP_VEHICLE",
+          sourceId: v.id,
+          name: v.vehicleName,
+          description: `${v.vehicleType} • ${v.pricingType}`,
+          quantity: 1,
+          unit: "Trip",
+          unitPrice: new Prisma.Decimal(v.totalCost),
+          costPrice: new Prisma.Decimal(v.totalCost),
+          markupPercentage: new Prisma.Decimal(0),
+          sellingPrice: new Prisma.Decimal(v.totalCost),
+          totalPrice: new Prisma.Decimal(v.totalCost),
+          sortOrder: sortIdx++,
+          notes: "Trip Snapshot",
+        });
+      }
+
+      for (const a of selectedActivities) {
+        optionItems.push({
+          quotationId,
+          packageOptionId: option.id,
+          type: "ACTIVITY",
+          category: "Activity",
+          sourceType: "TRIP_ACTIVITY",
+          sourceId: a.id,
+          name: a.activityName,
+          description: `${a.type} • ${a.numberOfParticipants} participant(s)`,
+          quantity: a.numberOfParticipants,
+          unit: "Pax",
+          unitPrice: new Prisma.Decimal(a.adultPrice),
+          costPrice: new Prisma.Decimal(a.totalCost),
+          markupPercentage: new Prisma.Decimal(0),
+          sellingPrice: new Prisma.Decimal(a.totalCost),
+          totalPrice: new Prisma.Decimal(a.totalCost),
+          sortOrder: sortIdx++,
+          notes: a.rateSource === "RATE_SHEET" && a.rateSheetNumber ? `RateSheet ${a.rateSheetNumber}` : "Trip Snapshot",
+        });
+      }
+
+      if (optionItems.length > 0) {
+        await tx.quotationItem.createMany({ data: optionItems });
+      }
+
+      await this.recalculateQuotationTotals(quotationId, tx);
+    });
+
+    const refreshed = await this.getQuotation(agencyId, quotationId);
+    if (!refreshed) {
+      throw new Error("Quotation not found after package option update.");
+    }
+    return refreshed;
+  },
+
+  /**
+   * Delete a package option from an editable quotation.
+   */
+  async deletePackageOption(
+    agencyId: string,
+    quotationId: string,
+    optionId: string
+  ): Promise<QuotationWithRelations> {
+    const option = await prisma.quotationPackageOption.findFirst({
+      where: { id: optionId, quotationId, agencyId },
+      include: {
+        quotation: {
+          include: { bookings: { where: { archivedAt: null }, select: { id: true } } },
+        },
+        bookings: { where: { archivedAt: null }, select: { id: true } },
+      },
+    });
+
+    if (!option) {
+      throw new Error("Package option not found.");
+    }
+
+    if (
+      option.bookings.length > 0 ||
+      option.quotation.bookings.length > 0 ||
+      option.quotation.status === QuotationStatus.ACCEPTED ||
+      option.quotation.status === QuotationStatus.REJECTED ||
+      option.quotation.status === QuotationStatus.EXPIRED
+    ) {
+      throw new Error("Locked or booked package options cannot be deleted.");
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.quotationPackageOption.delete({ where: { id: optionId } });
+      await this.recalculateQuotationTotals(quotationId, tx);
+    });
+
+    const refreshed = await this.getQuotation(agencyId, quotationId);
+    if (!refreshed) {
+      throw new Error("Quotation not found after package option deletion.");
+    }
+    return refreshed;
   },
 
   // ──────────────────────── PROPOSAL ITEMS (INCLUSIONS / EXCLUSIONS / NOTES) ─────────────────────────
@@ -2837,7 +3251,7 @@ export const quotationService = {
           },
         },
         items: {
-          where: { isOptional: false },
+          where: { packageOptionId: null, isOptional: false },
           orderBy: { sortOrder: "asc" },
           select: {
             id: true,
@@ -2848,6 +3262,33 @@ export const quotationService = {
             quantity: true,
             unit: true,
             sortOrder: true,
+          },
+        },
+        packageOptions: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            packageType: true,
+            title: true,
+            description: true,
+            sortOrder: true,
+            finalAmount: true,
+            isAccepted: true,
+            acceptedAt: true,
+            items: {
+              where: { isOptional: false },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                type: true,
+                category: true,
+                name: true,
+                description: true,
+                quantity: true,
+                unit: true,
+                sortOrder: true,
+              },
+            },
           },
         },
         proposalItems: {
@@ -2929,6 +3370,26 @@ export const quotationService = {
         quantity: i.quantity,
         unit: i.unit,
         sortOrder: i.sortOrder,
+      })),
+      packageOptions: (quotation.packageOptions || []).map((opt) => ({
+        id: opt.id,
+        packageType: opt.packageType,
+        title: opt.title,
+        description: opt.description,
+        sortOrder: opt.sortOrder,
+        finalAmount: Number(opt.finalAmount || 0),
+        isAccepted: opt.isAccepted,
+        acceptedAt: opt.acceptedAt,
+        items: opt.items.map((i) => ({
+          id: i.id,
+          type: i.type,
+          category: i.category,
+          name: i.name,
+          description: i.description,
+          quantity: i.quantity,
+          unit: i.unit,
+          sortOrder: i.sortOrder,
+        })),
       })),
       proposalItems: quotation.proposalItems.map((p) => ({
         id: p.id,
@@ -3045,6 +3506,9 @@ export const quotationService = {
       const quotation = await tx.quotation.findUnique({
         where: { id: initialCandidate.id },
         include: {
+          packageOptions: {
+            orderBy: { sortOrder: "asc" },
+          },
         bookings: {
           select: { id: true },
         },
@@ -3096,6 +3560,22 @@ export const quotationService = {
 
       // 6. Safe idempotency: if already accepted for this exact version, return clean success without duplicate writes/notifications
       if (quotation.status === QuotationStatus.ACCEPTED) {
+        const alreadyAcceptedOpt = (quotation.packageOptions || []).find((o) => o.isAccepted);
+        if (
+          _input?.packageOptionId &&
+          alreadyAcceptedOpt &&
+          alreadyAcceptedOpt.id !== _input.packageOptionId
+        ) {
+          throw new Error("A different package option has already been accepted for this quotation.");
+        }
+        if (alreadyAcceptedOpt) {
+          return {
+            success: true,
+            message: "Quotation has already been accepted.",
+            quotationId: quotation.id,
+            acceptedPackageOptionId: alreadyAcceptedOpt.id,
+          };
+        }
         return { success: true, message: "Quotation has already been accepted.", quotationId: quotation.id };
       }
 
@@ -3103,11 +3583,56 @@ export const quotationService = {
         throw new Error("This proposal has already been confirmed as a booking.");
       }
 
+      let selectedOption = null as (typeof quotation.packageOptions)[number] | null;
+      if (quotation.packageOptions.length > 0) {
+        if (!_input?.packageOptionId) {
+          throw new Error("Please select a package option (Deluxe, Premium, or Luxury) to accept this quotation.");
+        }
+        selectedOption =
+          quotation.packageOptions.find(
+            (o) => o.id === _input.packageOptionId && o.quotationId === quotation.id && o.agencyId === quotation.agencyId
+          ) || null;
+        if (!selectedOption) {
+          throw new Error("Selected package option does not belong to this quotation.");
+        }
+      } else if (_input?.packageOptionId) {
+        throw new Error("Selected package option does not belong to this quotation.");
+      }
+
+      const acceptedAt = new Date();
+      if (selectedOption) {
+        await tx.quotationPackageOption.updateMany({
+          where: { quotationId: quotation.id, id: { not: selectedOption.id } },
+          data: { isAccepted: false, acceptedAt: null },
+        });
+        await tx.quotationPackageOption.update({
+          where: { id: selectedOption.id },
+          data: { isAccepted: true, acceptedAt },
+        });
+      }
+
+      const formatPkgLabel = (t: PackageOptionType) =>
+        t === "DELUXE" ? "Deluxe" : t === "PREMIUM" ? "Premium" : "Luxury";
+
       const updated = await tx.quotation.update({
         where: { id: quotation.id },
         data: {
           status: QuotationStatus.ACCEPTED,
           acceptedAt: new Date(),
+          ...(selectedOption
+            ? {
+                tier: formatPkgLabel(selectedOption.packageType),
+                subtotal: selectedOption.subtotal,
+                markupAmount: selectedOption.markupAmount,
+                discountAmount: selectedOption.discountAmount,
+                taxableAmount: selectedOption.taxableAmount,
+                taxAmount: selectedOption.taxAmount,
+                cgstAmount: selectedOption.cgstAmount,
+                sgstAmount: selectedOption.sgstAmount,
+                igstAmount: selectedOption.igstAmount,
+                finalAmount: selectedOption.finalAmount,
+              }
+            : {}),
         },
       });
 

@@ -108,7 +108,8 @@ export function hasPermission(
 }
 
 /**
- * Checks if the role can view internal financial margins, net supplier costs, and markup rates.
+ * Checks if the role (or delegated staff grants) can view internal financial margins, net supplier costs, and markup rates.
+ * Does NOT infer commercial margin access from general FINANCE.view alone.
  */
 export function canAccessFinancialMargins(
   role: string | null | undefined,
@@ -117,10 +118,39 @@ export function canAccessFinancialMargins(
   if (hasPermission(role, "FINANCIAL_MARGINS", "VIEW")) return true;
   if (staffGrants) {
     return (
-      evaluateStaffPermission(role, staffGrants, "FINANCE", "view") ||
       evaluateStaffPermission(role, staffGrants, "FINANCE", "commercialMargins") ||
-      evaluateStaffPermission(role, staffGrants, "QUOTATIONS", "commercialMargins")
+      evaluateStaffPermission(role, staffGrants, "QUOTATIONS", "commercialMargins") ||
+      evaluateStaffPermission(role, staffGrants, "QUOTATION_DETAIL", "commercialMargins") ||
+      evaluateStaffPermission(role, staffGrants, "TRIP_COSTING", "commercialMargins")
     );
+  }
+  return false;
+}
+
+/**
+ * Checks whether caller can view agency-wide commercial margins, profit, and P&L telemetry (FINANCE.commercialMargins).
+ */
+export function canAccessFinanceCommercialMargins(
+  role: string | null | undefined,
+  staffGrants?: StaffPermissionsProfileMap | null
+): boolean {
+  if (hasPermission(role, "FINANCIAL_MARGINS", "VIEW")) return true;
+  if (staffGrants) {
+    return evaluateStaffPermission(role, staffGrants, "FINANCE", "commercialMargins");
+  }
+  return false;
+}
+
+/**
+ * Checks whether caller can view and manage supplier payables and disbursements (FINANCE.supplierDisbursements).
+ */
+export function canAccessSupplierDisbursements(
+  role: string | null | undefined,
+  staffGrants?: StaffPermissionsProfileMap | null
+): boolean {
+  if (hasPermission(role, "FINANCIAL_MARGINS", "VIEW")) return true;
+  if (staffGrants) {
+    return evaluateStaffPermission(role, staffGrants, "FINANCE", "supplierDisbursements");
   }
   return false;
 }
@@ -280,7 +310,7 @@ export const PAGE_PERMISSIONS_REGISTRY: PagePermissionConfig[] = [
     route: "/enquiries",
     category: "CRM & Sales",
     isOwnerOnly: false,
-    delegableActions: ["view", "create", "update", "delete"],
+    delegableActions: ["view", "create", "update", "delete", "reassign"],
     ownerOnlyActions: [],
     defaultPermissions: { view: true, create: true, update: true, delete: false },
   },
@@ -610,7 +640,7 @@ export const PAGE_PERMISSIONS_REGISTRY: PagePermissionConfig[] = [
     route: "/settings?tab=team",
     category: "Settings & Admin",
     isOwnerOnly: false,
-    delegableActions: ["view", "create", "update", "delete", "managePermissions"],
+    delegableActions: ["view", "create", "update", "delete", "managePermissions", "manageLifecycle"],
     ownerOnlyActions: [],
     defaultPermissions: { view: false, create: false, update: false, delete: false },
   },
@@ -876,37 +906,119 @@ export const SENSITIVE_FINANCIAL_KEYS = new Set([
   "savingsOperations",
 ]);
 
-/**
- * Recursively redacts internal costs, net rates, markups, and margins from payloads
- * before returning them to an AGENCY_STAFF caller.
- * Preserves customer selling prices, quotation totals, and operational details.
- */
-export function redactStaffFinancials<T>(data: T, role: string | null | undefined): T {
-  if (!role || canAccessFinancialMargins(role)) {
-    return data;
-  }
+const MARGIN_ONLY_FINANCIAL_KEYS = new Set([
+  "supplierCost",
+  "supplierCostCurrency",
+  "netRate",
+  "netCost",
+  "costPrice",
+  "markupPercent",
+  "markupPercentage",
+  "markupAmount",
+  "grossMargin",
+  "marginPercent",
+  "profitAmount",
+  "grossProfit",
+  "grossMarginPercent",
+  "totalGrossProfit",
+  "overallMarginPercent",
+  "profitMarginPercent",
+  "netCashPosition",
+  "financialSummary",
+  "agencyMargin",
+  "internalNotes",
+  "isCostComplete",
+  "costCompletenessReason",
+  "financialReconciliation",
+  "plannedCost",
+  "actualCost",
+  "varianceAmount",
+  "totalPlannedCost",
+  "totalActualCost",
+  "totalVariance",
+  "averageVariancePercent",
+  "overBudgetOperations",
+  "savingsOperations",
+]);
 
+const SUPPLIER_DISBURSEMENT_KEYS = new Set([
+  "totalSupplierPayable",
+  "supplierPayable",
+  "supplierPaid",
+  "supplierOutstanding",
+  "supplierBalance",
+  "supplierCostPlanned",
+  "supplierCostActual",
+  "supplierPayables",
+  "supplierPayments",
+  "payables",
+  "bankDetails",
+  "operationalExpenses",
+  "expenses",
+  "payments",
+]);
+
+function stripKeysRecursive<T>(data: T, forbiddenKeys: Set<string>): T {
   if (data === null || data === undefined) {
     return data;
   }
 
   if (Array.isArray(data)) {
-    return data.map((item) => redactStaffFinancials(item, role)) as unknown as T;
+    return data.map((item) => stripKeysRecursive(item, forbiddenKeys)) as unknown as T;
   }
 
   if (typeof data === "object" && !(data instanceof Date)) {
     const sanitized: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-      if (SENSITIVE_FINANCIAL_KEYS.has(key)) {
-        // Redact sensitive commercial field
+      if (forbiddenKeys.has(key)) {
         continue;
       }
-      sanitized[key] = redactStaffFinancials(value, role);
+      sanitized[key] = stripKeysRecursive(value, forbiddenKeys);
     }
     return sanitized as T;
   }
 
   return data;
+}
+
+/**
+ * Recursively redacts internal costs, net rates, markups, and margins from payloads
+ * unless the caller holds agency-owner role or explicit commercial-margin grants.
+ * Preserves customer selling prices, quotation totals, and operational details.
+ */
+export function redactStaffFinancials<T>(
+  data: T,
+  role: string | null | undefined,
+  staffGrants?: StaffPermissionsProfileMap | null
+): T {
+  if (!role || canAccessFinancialMargins(role, staffGrants)) {
+    return data;
+  }
+  return stripKeysRecursive(data, SENSITIVE_FINANCIAL_KEYS);
+}
+
+/**
+ * Granular redaction using explicit capability flags (`allowMargins` for FINANCE.commercialMargins,
+ * `allowSupplierDisbursements` for FINANCE.supplierDisbursements).
+ */
+export function redactStaffFinancialsGranular<T>(
+  data: T,
+  options: { allowMargins: boolean; allowSupplierDisbursements: boolean }
+): T {
+  if (options.allowMargins && options.allowSupplierDisbursements) {
+    return data;
+  }
+  if (!options.allowMargins && !options.allowSupplierDisbursements) {
+    return stripKeysRecursive(data, SENSITIVE_FINANCIAL_KEYS);
+  }
+  const forbidden = new Set<string>();
+  if (!options.allowMargins) {
+    for (const k of MARGIN_ONLY_FINANCIAL_KEYS) forbidden.add(k);
+  }
+  if (!options.allowSupplierDisbursements) {
+    for (const k of SUPPLIER_DISBURSEMENT_KEYS) forbidden.add(k);
+  }
+  return stripKeysRecursive(data, forbidden);
 }
 
 const STAFF_REDACTED_QUOTATION_KEYS = new Set(["markupPercentage", "markupAmount", "internalNotes"]);
@@ -928,18 +1040,38 @@ export function toStaffSafeQuotationDTO<T extends Record<string, unknown>>(quota
   }
 
   // If quotation has items, sanitize item costPrice
+  const sanitizeItem = (item: unknown) => {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const safeItem: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(item as Record<string, unknown>)) {
+        if (!STAFF_REDACTED_QUOTATION_ITEM_KEYS.has(k)) {
+          safeItem[k] = v;
+        }
+      }
+      return safeItem;
+    }
+    return item;
+  };
+
   if (Array.isArray(safeFields.items)) {
-    safeFields.items = safeFields.items.map((item: unknown) => {
-      if (item && typeof item === "object" && !Array.isArray(item)) {
-        const safeItem: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(item as Record<string, unknown>)) {
-          if (!STAFF_REDACTED_QUOTATION_ITEM_KEYS.has(k)) {
-            safeItem[k] = v;
+    safeFields.items = safeFields.items.map(sanitizeItem);
+  }
+
+  if (Array.isArray(safeFields.packageOptions)) {
+    safeFields.packageOptions = safeFields.packageOptions.map((opt: unknown) => {
+      if (opt && typeof opt === "object" && !Array.isArray(opt)) {
+        const safeOpt: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(opt as Record<string, unknown>)) {
+          if (!STAFF_REDACTED_QUOTATION_KEYS.has(k)) {
+            safeOpt[k] = v;
           }
         }
-        return safeItem;
+        if (Array.isArray(safeOpt.items)) {
+          safeOpt.items = safeOpt.items.map(sanitizeItem);
+        }
+        return safeOpt;
       }
-      return item;
+      return opt;
     });
   }
 

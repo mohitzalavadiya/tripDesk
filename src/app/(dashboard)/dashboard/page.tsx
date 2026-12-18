@@ -42,7 +42,11 @@ import { toast } from "sonner";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { isAgencyOwner } = useAuth();
+  const { isLoading: authLoading, currentUser, isAgencyOwner, hasStaffPermission } = useAuth();
+  const isAuthReady = !authLoading && Boolean(currentUser.id);
+  const canViewFinance = isAuthReady && (isAgencyOwner || hasStaffPermission("FINANCE", "view"));
+  const canExportDashboard = isAuthReady && (isAgencyOwner || hasStaffPermission("DASHBOARD", "export"));
+  const canViewFollowUps = isAuthReady && (isAgencyOwner || hasStaffPermission("FOLLOW_UPS", "view"));
 
   // Filter state
   const [preset, setPreset] = React.useState<DashboardPreset>("THIS_MONTH");
@@ -66,6 +70,7 @@ export default function DashboardPage() {
 
   // Quick Log modal state
   const [quickLogEnquiry, setQuickLogEnquiry] = React.useState<EnquiryWithRelations | null>(null);
+  const [quickLogFollowUpId, setQuickLogFollowUpId] = React.useState<string | null>(null);
   const [isQuickLogOpen, setIsQuickLogOpen] = React.useState(false);
   const [loadingEnquiryId, setLoadingEnquiryId] = React.useState<string | null>(null);
 
@@ -93,6 +98,7 @@ export default function DashboardPage() {
 
   const fetchDashboardData = React.useCallback(
     async (isSilent = false) => {
+      if (!isAuthReady) return;
       const requestId = ++dashboardRequestIdRef.current;
       try {
         if (!isSilent) setLoading(true);
@@ -102,7 +108,7 @@ export default function DashboardPage() {
 
         const [summaryRes, finRes, opsRes] = await Promise.allSettled([
           dashboardClient.getSummary(filter),
-          isAgencyOwner ? dashboardClient.getFinance(filter) : Promise.resolve(null),
+          canViewFinance ? dashboardClient.getFinance(filter) : Promise.resolve(null),
           dashboardClient.getOperations(15),
         ]);
 
@@ -132,11 +138,18 @@ export default function DashboardPage() {
         }
       }
     },
-    [preset, startDate, endDate, isAgencyOwner]
+    [preset, startDate, endDate, isAuthReady, canViewFinance]
   );
 
   const fetchCrmData = React.useCallback(
     async (isSilent = false) => {
+      if (!isAuthReady) return;
+      if (!canViewFollowUps) {
+        setCrmData(null);
+        setCrmError(null);
+        setCrmLoading(false);
+        return;
+      }
       const requestId = ++crmRequestIdRef.current;
       try {
         if (!isSilent) setCrmLoading(true);
@@ -158,7 +171,7 @@ export default function DashboardPage() {
         }
       }
     },
-    []
+    [isAuthReady, canViewFollowUps]
   );
 
   const handleQuickLog = async (item: CRMUpcomingFollowUpItem) => {
@@ -167,6 +180,7 @@ export default function DashboardPage() {
       const res = await enquiryClient.getEnquiry(item.enquiryId);
       if (res.success && res.data) {
         setQuickLogEnquiry(res.data);
+        setQuickLogFollowUpId(item.id || null);
         setIsQuickLogOpen(true);
       } else {
         toast.error(res.error?.message || "Failed to load enquiry details for logging.");
@@ -183,8 +197,9 @@ export default function DashboardPage() {
   };
 
   React.useEffect(() => {
+    if (!isAuthReady) return;
     fetchDashboardData();
-  }, [fetchDashboardData]);
+  }, [isAuthReady, fetchDashboardData]);
 
   React.useEffect(() => {
     fetchCrmData();
@@ -209,15 +224,15 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-64px)] bg-slate-50/50 pb-6 md:pb-8">
-      <div className="max-w-[1550px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
+    <div className="flex flex-col w-full min-w-0 overflow-x-hidden min-h-[calc(100vh-64px)] bg-slate-50/50 pb-6 md:pb-8">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
         {/* 1. Executive Brand Header Bar */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-96 h-full bg-gradient-to-l from-teal-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
-          <div className="flex flex-col gap-3 sm:gap-4 relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
+          <div className="flex flex-col gap-3 sm:gap-4 relative z-10 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+              <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-black uppercase tracking-widest text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-md flex items-center gap-1">
                     <Sparkles className="h-3 w-3 text-teal-600" />
@@ -241,7 +256,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <Button
                   onClick={() => router.push("/enquiries/new")}
-                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs h-9 px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all hover:shadow-sm"
+                  className="text-white font-semibold text-xs h-9 px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all hover:shadow-sm"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Enquiry</span>
@@ -265,7 +280,7 @@ export default function DashboardPage() {
                   <span className="hidden sm:inline">Trips</span>
                 </Button>
 
-                {isAgencyOwner && (
+                {canExportDashboard && (
                   <Button
                     variant="outline"
                     onClick={() => window.open(dashboardClient.getExportUrl({ preset, startDate, endDate }), "_blank")}
@@ -428,10 +443,12 @@ export default function DashboardPage() {
       {/* Quick Log Modal for CRM follow-ups */}
       <QuickLogModal
         enquiry={quickLogEnquiry}
+        initialFollowUpId={quickLogFollowUpId}
         isOpen={isQuickLogOpen}
         onClose={() => {
           setIsQuickLogOpen(false);
           setQuickLogEnquiry(null);
+          setQuickLogFollowUpId(null);
         }}
         onSuccess={handleQuickLogSuccess}
       />

@@ -862,10 +862,14 @@ export default function TripDetailPage() {
             setHotelRateMessage(null);
           }
         }
-      } catch {
+      } catch (err: any) {
         if (reqId === hotelRateReqRef.current) {
           setHotelAvailableRates([]);
-          setHotelRateMessage("Failed to load rate sheets.");
+          setHotelRateMessage(
+            err?.statusCode === 403
+              ? "Rate sheet auto-lookup requires Rate Sheets permission; enter rate manually."
+              : "Failed to load rate sheets."
+          );
         }
       } finally {
         if (reqId === hotelRateReqRef.current) {

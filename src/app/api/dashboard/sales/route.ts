@@ -1,5 +1,5 @@
-import { enforceStaffPermission, requireReadAccess } from "@/lib/api";
-import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { enforceStaffPermission, getMemberFinanceCapabilities, requireReadAccess } from "@/lib/api";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { dashboardService } from "@/lib/services/dashboard-service";
 import { DashboardFilterSchema } from "@/lib/validation/dashboard-schema";
 import { NextRequest, NextResponse } from "next/server";
@@ -35,7 +35,8 @@ export async function GET(req: NextRequest) {
       topDestinations: topDestinations.destinations,
     };
 
-    const sanitizedData = redactStaffFinancials(payload, context.dbUser.role);
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, agencyId, context.dbUser.id);
+    const sanitizedData = redactStaffFinancialsGranular(payload, caps);
 
     return NextResponse.json({
       success: true,

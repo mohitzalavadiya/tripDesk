@@ -160,10 +160,26 @@ Production smoke test -->
 
 **ONHOLD**
 
-
+phase 2
+check responsive
+Add fix amout markup
 need to add option for Hotel in trip
-add scroll in table : when lots of data in table in this case add scroll in table not in whole page
-in database i can show password : in database table i want to show password every angency : 
-what is change is for producation
-create a wireframe for understand flow of project
-error msg change
+
+
+phase 3
+add change currency feature
+add photo option in quatation
+email and whatsapp send
+
+
+
+
+- Fast, senior-level execution: make sound technical decisions without unnecessary discussion.
+- One consolidated prompt per batch: avoid repeated small prompts.
+- No unnecessary audits or review loops: inspect only what is needed to implement safely.
+- Fix related issues together: don't waste time on separate cycles for minor problems.
+- Test properly: prioritize security, stability and regression prevention.
+- Keep Phase 2 moving: complete batches sequentially without repeatedly revisiting settled decisions.
+- Ask only when necessary: major business decisions, security trade-offs, database changes or deployment authorization.
+
+Fast, senior-level execution, 
