@@ -1069,7 +1069,6 @@ export function AccommodationBuilder({
                           : "Select a destination first or Add New Hotel"
                       }
                       value={hotelSearch}
-                      onFocus={() => setHotelDropdownOpen(true)}
                       onClick={() => setHotelDropdownOpen(true)}
                       onChange={(e) => {
                         setHotelSearch(e.target.value);
@@ -1214,11 +1213,11 @@ export function AccommodationBuilder({
 
             {/* Given Price Table (Unit Price, Qty, Calculated Total) */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                   4. Given Price (Night-Wise)
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     size="sm"
@@ -1246,7 +1245,7 @@ export function AccommodationBuilder({
                   Select at least one night above to configure pricing.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 max-h-[25vh] overflow-y-auto pr-1">
                   {nights.map((n) => {
                     const nightTotal = computeNightSellingTotal(
                       n,
@@ -1279,7 +1278,7 @@ export function AccommodationBuilder({
                             <Input
                               type="number"
                               min={0}
-                              className="w-28 h-8 text-right"
+                              className="w-20 sm:w-28 h-8 text-right"
                               value={n.roomRate}
                               onChange={(e) =>
                                 updateNightField(
@@ -1289,7 +1288,7 @@ export function AccommodationBuilder({
                                 )
                               }
                             />
-                            <span className="w-20 text-right font-semibold">
+                            <span className="w-16 sm:w-20 text-right font-semibold shrink-0">
                               {formatCurrency(n.roomRate * rooms)}
                             </span>
                           </div>
@@ -1298,7 +1297,7 @@ export function AccommodationBuilder({
                             <Input
                               type="number"
                               min={0}
-                              className="w-28 h-8 text-right"
+                              className="w-20 sm:w-28 h-8 text-right"
                               value={n.awebRate}
                               onChange={(e) =>
                                 updateNightField(
@@ -1308,7 +1307,7 @@ export function AccommodationBuilder({
                                 )
                               }
                             />
-                            <span className="w-20 text-right font-semibold">
+                            <span className="w-16 sm:w-20 text-right font-semibold shrink-0">
                               {formatCurrency(n.awebRate * awebCount)}
                             </span>
                           </div>
@@ -1317,7 +1316,7 @@ export function AccommodationBuilder({
                             <Input
                               type="number"
                               min={0}
-                              className="w-28 h-8 text-right"
+                              className="w-20 sm:w-28 h-8 text-right"
                               value={n.cwebRate}
                               onChange={(e) =>
                                 updateNightField(
@@ -1327,7 +1326,7 @@ export function AccommodationBuilder({
                                 )
                               }
                             />
-                            <span className="w-20 text-right font-semibold">
+                            <span className="w-16 sm:w-20 text-right font-semibold shrink-0">
                               {formatCurrency(n.cwebRate * cwebCount)}
                             </span>
                           </div>
@@ -1336,7 +1335,7 @@ export function AccommodationBuilder({
                             <Input
                               type="number"
                               min={0}
-                              className="w-28 h-8 text-right"
+                              className="w-20 sm:w-28 h-8 text-right"
                               value={n.cnbRate}
                               onChange={(e) =>
                                 updateNightField(
@@ -1346,7 +1345,7 @@ export function AccommodationBuilder({
                                 )
                               }
                             />
-                            <span className="w-20 text-right font-semibold">
+                            <span className="w-16 sm:w-20 text-right font-semibold shrink-0">
                               {formatCurrency(n.cnbRate * cnbCount)}
                             </span>
                           </div>
