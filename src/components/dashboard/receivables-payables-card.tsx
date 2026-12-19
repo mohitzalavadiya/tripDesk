@@ -69,7 +69,7 @@ export function ReceivablesPayablesCard({
           </div>
 
           {/* Aging Summary Badges */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-1 xl:grid-cols-3 gap-2.5 sm:gap-3 pt-3">
             <div className="p-3 bg-rose-50/60 rounded-xl border border-rose-100 flex items-center justify-between sm:block min-w-0">
               <span className="text-[10px] uppercase font-bold text-rose-700 block whitespace-nowrap">Total Due</span>
               <strong className="text-sm sm:text-base text-rose-900 font-mono font-bold block sm:mt-0.5 tabular-nums whitespace-nowrap">
@@ -139,7 +139,7 @@ export function ReceivablesPayablesCard({
           </div>
 
           {/* Payables Summary Badges */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-1 xl:grid-cols-3 gap-2.5 sm:gap-3 pt-3">
             <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between sm:block min-w-0">
               <span className="text-[10px] uppercase font-bold text-indigo-700 block whitespace-nowrap">Total Cost</span>
               <strong className="text-sm sm:text-base text-indigo-900 font-mono font-bold block sm:mt-0.5 tabular-nums whitespace-nowrap">

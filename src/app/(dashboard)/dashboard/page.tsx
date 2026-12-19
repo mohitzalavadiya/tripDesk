@@ -236,7 +236,7 @@ export default function DashboardPage() {
           <div className="absolute top-0 right-0 w-96 h-full bg-gradient-to-l from-teal-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
           <div className="flex flex-col gap-3 sm:gap-4 relative z-10 min-w-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-black uppercase tracking-widest text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-md flex items-center gap-1">
@@ -258,7 +258,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Button
                   onClick={() => router.push("/enquiries/new")}
                   className="text-white font-semibold text-xs h-9 px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all hover:shadow-sm"
