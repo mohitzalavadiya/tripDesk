@@ -1,5 +1,7 @@
 "use client";
 
+import { CustomerCombobox } from "@/components/shared/customer-combobox";
+import { DestinationMultiSelect } from "@/components/shared/destination-multi-select";
 import { PageHeader } from "@/components/shared/page-header";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { Button } from "@/components/ui/button";
@@ -14,22 +16,26 @@ SelectValue,
 import { Textarea } from "@/components/ui/textarea";
 import {
 customerClient,
+destinationClient,
 enquiryClient,
 } from "@/lib/api-client";
 import { integerYup } from "@/lib/validation-schemas";
 import { isValidDecimal,isValidPhoneNumber } from "@/lib/validation/field-validators";
-import { Customer,EnquiryPriority,EnquirySource,EnquiryStatus } from "@prisma/client";
+import { Customer,Destination,EnquiryPriority,EnquirySource,EnquiryStatus } from "@prisma/client";
 import { useFormik } from "formik";
 import {
 AlertTriangle,
+CheckCircle2,
 Loader2,
+Mail,
 MapPin,
+Phone,
 Plus,
-Search,
 Settings2,
 User,
 Users
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
@@ -68,11 +74,14 @@ const createEnquiryValidationSchema = Yup.object().shape({
     .trim()
     .email("Please provide a valid email address.")
     .max(120, "Email must be at most 120 characters."),
-  title: Yup.string().trim().max(200, "Title cannot exceed 200 characters."),
+  title: Yup.string().trim().max(200, "Trip name cannot exceed 200 characters."),
   destination: Yup.string()
     .trim()
-    .required("Destination is required.")
     .max(200, "Destination cannot exceed 200 characters."),
+  destinationIds: Yup.array()
+    .of(Yup.string().required())
+    .min(1, "Please select at least one destination.")
+    .required("Please select at least one destination."),
   origin: Yup.string().trim().max(200, "Origin cannot exceed 200 characters."),
   startDate: Yup.string(),
   endDate: Yup.string().test(
@@ -148,6 +157,8 @@ function NewEnquiryForm() {
   // Data states
   const [customers, setCustomers] = React.useState<Customer[]>([]);
   const [loadingCustomers, setLoadingCustomers] = React.useState(true);
+  const [destinations, setDestinations] = React.useState<Destination[]>([]);
+  const [loadingDestinations, setLoadingDestinations] = React.useState(true);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
   const preselectedCustomerRef = React.useRef<Customer | null>(null);
   const hasTypedSearchRef = React.useRef(false);
@@ -158,6 +169,7 @@ function NewEnquiryForm() {
   const [checkingDuplicates, setCheckingDuplicates] = React.useState(false);
   const [customerSearch, setCustomerSearch] = React.useState("");
   const [searchingCustomers, setSearchingCustomers] = React.useState(false);
+  const [selectedCustomerObj, setSelectedCustomerObj] = React.useState<Customer | null>(null);
 
   const formik = useFormik({
     initialValues: {
@@ -168,6 +180,7 @@ function NewEnquiryForm() {
       newCustomerEmail: "",
       title: "",
       destination: "",
+      destinationIds: [] as string[],
       origin: "",
       startDate: "",
       endDate: "",
@@ -230,7 +243,8 @@ function NewEnquiryForm() {
         const res = await enquiryClient.createEnquiry({
           customerId,
           title: values.title.trim() || undefined,
-          destination: values.destination.trim(),
+          destination: values.destination.trim() || undefined,
+          destinationIds: values.destinationIds,
           origin: values.origin.trim() || undefined,
           startDate: values.startDate ? new Date(values.startDate) : undefined,
           endDate: values.endDate ? new Date(values.endDate) : undefined,
@@ -289,6 +303,7 @@ function NewEnquiryForm() {
           if (preselectedRes?.success && preselectedRes.data) {
             const target = preselectedRes.data as unknown as Customer;
             preselectedCustomerRef.current = target;
+            setSelectedCustomerObj(target);
             if (!list.some((c) => c.id === target.id)) {
               list = [target, ...list];
             }
@@ -300,11 +315,6 @@ function NewEnquiryForm() {
         }
 
         setCustomers(list);
-        if (!preselectedCustomerId && list.length > 0 && !formik.values.selectedCustomerId) {
-          formik.setFieldValue("selectedCustomerId", list[0].id);
-        } else if (preselectedCustomerId && !preselectedRes?.success && list.length > 0 && !formik.values.selectedCustomerId) {
-          formik.setFieldValue("selectedCustomerId", list[0].id);
-        }
       } catch (err: any) {
         if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
           setIsReadOnly(true);
@@ -316,6 +326,24 @@ function NewEnquiryForm() {
     loadCustomers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselectedCustomerId]);
+
+  // Load active agency destinations for dropdown (matches Trip creation)
+  React.useEffect(() => {
+    async function loadDestinations() {
+      try {
+        setLoadingDestinations(true);
+        const destRes = await destinationClient.getDestinations({ limit: 200, status: "ACTIVE" });
+        if (destRes.success && destRes.data) {
+          setDestinations(destRes.data);
+        }
+      } catch {
+        // Non-blocking fallback
+      } finally {
+        setLoadingDestinations(false);
+      }
+    }
+    loadDestinations();
+  }, []);
 
   // Debounced search for customers beyond first 100 (also resets when search is cleared)
   React.useEffect(() => {
@@ -457,8 +485,8 @@ function NewEnquiryForm() {
   }, [formik.values.startDate, formik.values.endDate]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-4">
         {isReadOnly && <ReadOnlyBanner moduleName="Enquiries & Leads CRM" />}
 
         <PageHeader
@@ -470,28 +498,30 @@ function NewEnquiryForm() {
           ]}
         />
 
-        <div className="max-w-4xl mx-auto w-full">
-          <form onSubmit={formik.handleSubmit} noValidate className="space-y-6">
+        <div className="w-full">
+          <form onSubmit={formik.handleSubmit} noValidate className="space-y-4">
             {/* 1. Customer Selection Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <User className="h-4 w-4 text-indigo-600 shrink-0" />
-                  <span>Customer Information</span>
-                </h3>
+                <div className="space-y-0.5">
+                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <User className="h-4 w-4 text-indigo-600 shrink-0" />
+                    <span>Customer Information</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Link an existing client from your directory or create a new customer profile inline.
+                  </p>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs self-start sm:self-center">
                   <button
                     type="button"
                     onClick={() => {
                       formik.setFieldValue("customerMode", "existing");
-                      if (customers.length > 0 && !formik.values.selectedCustomerId) {
-                        formik.setFieldValue("selectedCustomerId", customers[0].id);
-                      }
                     }}
-                    className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
+                    className={`px-3 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
                       formik.values.customerMode === "existing"
-                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                        ? "bg-white text-slate-900 shadow-2xs"
                         : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
@@ -503,9 +533,9 @@ function NewEnquiryForm() {
                       formik.setFieldValue("customerMode", "new");
                       setDuplicateEnquiries([]);
                     }}
-                    className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
+                    className={`px-3 py-1 rounded-lg font-semibold text-xs transition-all cursor-pointer whitespace-nowrap ${
                       formik.values.customerMode === "new"
-                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                        ? "bg-white text-indigo-700 shadow-2xs"
                         : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
@@ -515,77 +545,117 @@ function NewEnquiryForm() {
               </div>
 
               {formik.values.customerMode === "existing" ? (
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <label className="font-bold text-slate-700">Select Customer *</label>
-                    {searchingCustomers && (
-                      <span className="text-[11px] text-indigo-600 flex items-center gap-1">
-                        <Loader2 className="h-3 w-3 animate-spin" /> Searching...
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="relative">
-                    <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                    <Input
-                      placeholder="Search customers by name, phone, or email..."
-                      value={customerSearch}
-                      onChange={(e) => setCustomerSearch(e.target.value)}
-                      className="pl-8 text-xs h-8 bg-white border-slate-200 rounded-lg focus-visible:ring-indigo-500"
-                    />
-                  </div>
-
-                  {loadingCustomers ? (
-                    <div className="h-9.5 flex items-center gap-2 text-slate-400 text-xs px-3 bg-slate-50 border border-slate-200 rounded-xl">
-                      <Loader2 className="h-4 w-4 animate-spin text-indigo-600" /> Loading customer directory...
-                    </div>
-                  ) : customers.length === 0 ? (
-                    <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200">
-                      No matching customers found. Switch to Quick Add Customer to create one.
-                    </div>
-                  ) : (
-                    <>
-                      <Select
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    {/* Left: Unified Searchable Customer Combobox */}
+                    <div className="lg:col-span-7 space-y-1.5">
+                      <label className="font-bold text-slate-700 block">
+                        Select Customer *
+                      </label>
+                      <CustomerCombobox
+                        customers={customers}
                         value={formik.values.selectedCustomerId}
-                        onValueChange={(val) => {
-                          if (val) {
-                            formik.setFieldValue("selectedCustomerId", val);
-                            formik.setFieldTouched("selectedCustomerId", true);
+                        searchQuery={customerSearch}
+                        onSearchChange={setCustomerSearch}
+                        loading={loadingCustomers}
+                        searching={searchingCustomers}
+                        error={getFieldError("selectedCustomerId")}
+                        onSelect={(customer) => {
+                          setSelectedCustomerObj(customer);
+                          formik.setFieldValue("selectedCustomerId", customer.id);
+                          formik.setFieldTouched("selectedCustomerId", true);
+                        }}
+                        onClear={() => {
+                          setSelectedCustomerObj(null);
+                          formik.setFieldValue("selectedCustomerId", "");
+                          formik.setFieldTouched("selectedCustomerId", true);
+                          setDuplicateEnquiries([]);
+                        }}
+                        onQuickAdd={(prefill) => {
+                          formik.setFieldValue("customerMode", "new");
+                          setDuplicateEnquiries([]);
+                          if (prefill) {
+                            if (/^[+\d\s()-]{5,}$/.test(prefill)) {
+                              formik.setFieldValue("newCustomerPhone", prefill);
+                            } else if (prefill.includes("@")) {
+                              formik.setFieldValue("newCustomerEmail", prefill);
+                            } else {
+                              formik.setFieldValue("newCustomerName", prefill);
+                            }
                           }
                         }}
-                      >
-                        <SelectTrigger
-                          className={`h-10 text-xs bg-slate-50/50 border-slate-200 rounded-xl ${
-                            getFieldError("selectedCustomerId")
-                              ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                              : ""
-                          }`}
-                        >
-                          <SelectValue placeholder="Choose existing client...">
-                            {(val: string | null) => {
-                              if (!val) return undefined;
-                              const c = customers.find((item) => item.id === val);
-                              return c
-                                ? `${c.name}${c.phone ? ` (${c.phone})` : ""}${c.email ? ` • ${c.email}` : ""}`
-                                : val;
+                      />
+                    </div>
+
+                    {/* Right: Selected Customer Preview Card */}
+                    <div className="lg:col-span-5">
+                      {selectedCustomerObj && formik.values.selectedCustomerId ? (
+                        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                              <span className="font-bold text-slate-900 truncate">
+                                {selectedCustomerObj.name}
+                              </span>
+                              {selectedCustomerObj.customerNumber && (
+                                <span className="text-[10px] font-mono font-semibold text-indigo-700 bg-white px-1.5 py-0.2 rounded border border-indigo-200/70 shrink-0">
+                                  {selectedCustomerObj.customerNumber}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                              {selectedCustomerObj.phone && (
+                                <span className="inline-flex items-center gap-1 font-medium">
+                                  <Phone className="h-3 w-3 text-slate-400" />
+                                  {selectedCustomerObj.phone}
+                                </span>
+                              )}
+                              {selectedCustomerObj.email && (
+                                <span className="inline-flex items-center gap-1 truncate max-w-[200px]">
+                                  <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{selectedCustomerObj.email}</span>
+                                </span>
+                              )}
+                              {selectedCustomerObj.city && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="h-3 w-3 text-slate-400" />
+                                  {selectedCustomerObj.city}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomerObj(null);
+                              formik.setFieldValue("selectedCustomerId", "");
+                              setDuplicateEnquiries([]);
                             }}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent className="bg-white border-slate-200">
-                          {customers.map((c) => (
-                            <SelectItem key={c.id} value={c.id} className="text-xs">
-                              {c.name} ({c.phone}) {c.email ? `• ${c.email}` : ""}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {getFieldError("selectedCustomerId") && (
-                        <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                          {getFieldError("selectedCustomerId")}
-                        </p>
+                            className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 hover:underline shrink-0 cursor-pointer"
+                          >
+                            Change
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[11px] text-slate-500 flex items-center justify-between gap-2 lg:mt-5">
+                          <span>
+                            No customer selected yet. Search by name, phone, or email, or{" "}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                formik.setFieldValue("customerMode", "new");
+                                setDuplicateEnquiries([]);
+                              }}
+                              className="font-semibold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              create a new customer
+                            </button>
+                            .
+                          </span>
+                        </div>
                       )}
-                    </>
-                  )}
+                    </div>
+                  </div>
 
                   {/* DUPLICATE WARNING BANNER */}
                   {duplicateEnquiries.length > 0 && (
@@ -706,6 +776,7 @@ function NewEnquiryForm() {
                                   if (!customers.some((c) => c.id === dupCust.id)) {
                                     setCustomers((prev) => [dupCust, ...prev]);
                                   }
+                                  setSelectedCustomerObj(dupCust);
                                   formik.setFieldValue("customerMode", "existing");
                                   formik.setFieldValue("selectedCustomerId", dupCust.id);
                                 }}
@@ -722,160 +793,202 @@ function NewEnquiryForm() {
               )}
             </div>
 
-            {/* 2. Destination & Dates Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span>Travel Details & Dates</span>
-                </h3>
-                {durationString && (
-                  <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">
-                    {durationString}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Destination *</label>
-                  <Input
-                    {...formik.getFieldProps("destination")}
-                    placeholder="e.g. Kerala, Bali, Kashmir..."
-                    className={`h-9.5 bg-slate-50/50 border-slate-200 text-xs font-semibold ${
-                      getFieldError("destination")
-                        ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                        : ""
-                    }`}
-                  />
-                  {getFieldError("destination") && (
-                    <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                      {getFieldError("destination")}
-                    </p>
+            {/* 2 & 3. Travel Details + Passengers & Budget Side-by-Side on Wide Screens */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+              {/* 2. Destination & Dates Card */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3.5 h-full">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>Travel Details & Dates</span>
+                  </h3>
+                  {durationString && (
+                    <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                      {durationString}
+                    </span>
                   )}
                 </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Departure City / Origin</label>
-                  <Input
-                    {...formik.getFieldProps("origin")}
-                    placeholder="e.g. Mumbai, Delhi, Ahmedabad..."
-                    className="h-9.5 bg-slate-50/50 border-slate-200 text-xs"
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Tentative Start Date</label>
-                  <Input
-                    type="date"
-                    {...formik.getFieldProps("startDate")}
-                    className="h-9.5 bg-slate-50/50 border-slate-200 text-xs"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Trip Name</label>
+                    <Input
+                      {...formik.getFieldProps("title")}
+                      placeholder="e.g. Kerala Honeymoon, Bali Family Tour..."
+                      className={`h-9.5 bg-slate-50/50 border-slate-200 text-xs font-semibold ${
+                        getFieldError("title")
+                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                          : ""
+                      }`}
+                    />
+                    {getFieldError("title") && (
+                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                        {getFieldError("title")}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Departure City / Origin</label>
+                    <Input
+                      {...formik.getFieldProps("origin")}
+                      placeholder="e.g. Mumbai, Delhi, Ahmedabad..."
+                      className="h-9.5 bg-slate-50/50 border-slate-200 text-xs"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Tentative End Date</label>
-                  <Input
-                    type="date"
-                    {...formik.getFieldProps("endDate")}
-                    className={`h-9.5 bg-slate-50/50 border-slate-200 text-xs ${
-                      getFieldError("endDate")
-                        ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                        : ""
-                    }`}
-                  />
-                  {getFieldError("endDate") && (
-                    <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                      {getFieldError("endDate")}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
 
-            {/* 3. Passengers & Budget Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
-              <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-3 flex items-center gap-2">
-                <Users className="h-4 w-4 text-purple-600 shrink-0" />
-                <span>Passenger Count & Commercial Budget</span>
-              </h3>
-
-              <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 sm:gap-3 text-xs min-w-0">
-                <div className="space-y-1 min-w-0">
-                  <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Adults (12+ yrs) *">Adults (12+ y)*</label>
-                  <Input
-                    type="number"
-                    min={1}
-                    name="adults"
-                    value={formik.values.adults}
-                    onChange={(e) => formik.setFieldValue("adults", parseInt(e.target.value) || 0)}
-                    onBlur={formik.handleBlur}
-                    className={`h-8.5 sm:h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0 ${
-                      getFieldError("adults")
-                        ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
-                        : ""
-                    }`}
-                  />
-                  {getFieldError("adults") && (
-                    <p className="text-[10px] text-red-500 font-semibold mt-0.5 truncate">
-                      {getFieldError("adults")}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1 min-w-0">
-                  <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Children (2-11 yrs)">Children (2-11y)</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    name="children"
-                    value={formik.values.children}
-                    onChange={(e) => formik.setFieldValue("children", parseInt(e.target.value) || 0)}
-                    onBlur={formik.handleBlur}
-                    className="h-8.5 sm:h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
-                  />
-                </div>
-                <div className="space-y-1 min-w-0">
-                  <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Infants (0-2 yrs)">Infants (0-2y)</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    name="infants"
-                    value={formik.values.infants}
-                    onChange={(e) => formik.setFieldValue("infants", parseInt(e.target.value) || 0)}
-                    onBlur={formik.handleBlur}
-                    className="h-8.5 sm:h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Estimated Budget (₹)</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    {...formik.getFieldProps("budget")}
-                    placeholder="e.g. 75000"
-                    className="h-9.5 bg-slate-50/50 border-slate-200 text-xs font-bold text-emerald-700"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Budget Structure</label>
-                  <Select
-                    value={formik.values.budgetType}
-                    onValueChange={(val) => {
-                      formik.setFieldValue("budgetType", val as "total" | "per_person");
-                      formik.setFieldTouched("budgetType", true);
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold text-slate-700">Destination *</label>
+                    {!loadingDestinations && destinations.length === 0 && (
+                      <Link
+                        href="/destinations"
+                        className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        + Add destinations in Master Data
+                      </Link>
+                    )}
+                  </div>
+                  <DestinationMultiSelect
+                    value={formik.values.destinationIds}
+                    onChange={(ids) => {
+                      formik.setFieldValue("destinationIds", ids);
+                      formik.setFieldTouched("destinationIds", true, false);
+                      const names = ids
+                        .map((id) => destinations.find((d) => d.id === id)?.name)
+                        .filter((name): name is string => Boolean(name));
+                      formik.setFieldValue("destination", names.join(", "));
+                      formik.setFieldTouched("destination", true, false);
                     }}
-                  >
-                    <SelectTrigger className="h-9.5 text-xs bg-slate-50/50 border-slate-200">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white border-slate-200">
-                      <SelectItem value="total">Total Package Budget</SelectItem>
-                      <SelectItem value="per_person">Per Person Budget</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    destinations={destinations}
+                    placeholder={
+                      loadingDestinations ? "Loading destinations..." : "Select destinations..."
+                    }
+                    disabled={isReadOnly || loadingDestinations}
+                    error={
+                      getFieldError("destinationIds") || getFieldError("destination") || undefined
+                    }
+                  />
+                  {(getFieldError("destinationIds") || getFieldError("destination")) && (
+                    <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                      {getFieldError("destinationIds") || getFieldError("destination")}
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Tentative Start Date</label>
+                    <Input
+                      type="date"
+                      {...formik.getFieldProps("startDate")}
+                      className="h-9.5 bg-slate-50/50 border-slate-200 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Tentative End Date</label>
+                    <Input
+                      type="date"
+                      {...formik.getFieldProps("endDate")}
+                      className={`h-9.5 bg-slate-50/50 border-slate-200 text-xs ${
+                        getFieldError("endDate")
+                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                          : ""
+                      }`}
+                    />
+                    {getFieldError("endDate") && (
+                      <p className="text-[11px] text-red-500 font-semibold mt-0.5">
+                        {getFieldError("endDate")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Passengers & Budget Card */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3.5 h-full">
+                <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-3 flex items-center gap-2">
+                  <Users className="h-4 w-4 text-purple-600 shrink-0" />
+                  <span>Passenger Count & Commercial Budget</span>
+                </h3>
+
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 sm:gap-3 text-xs min-w-0">
+                  <div className="space-y-1 min-w-0">
+                    <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Adults (12+ yrs) *">Adults (12+ y)*</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      name="adults"
+                      value={formik.values.adults}
+                      onChange={(e) => formik.setFieldValue("adults", parseInt(e.target.value) || 0)}
+                      onBlur={formik.handleBlur}
+                      className={`h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0 ${
+                        getFieldError("adults")
+                          ? "border-red-500/80 focus:border-red-500 focus:ring-red-500/20"
+                          : ""
+                      }`}
+                    />
+                    {getFieldError("adults") && (
+                      <p className="text-[10px] text-red-500 font-semibold mt-0.5 truncate">
+                        {getFieldError("adults")}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Children (2-11 yrs)">Children (2-11y)</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      name="children"
+                      value={formik.values.children}
+                      onChange={(e) => formik.setFieldValue("children", parseInt(e.target.value) || 0)}
+                      onBlur={formik.handleBlur}
+                      className="h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
+                    />
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <label className="font-bold text-slate-700 text-[10px] sm:text-xs block truncate" title="Infants (0-2 yrs)">Infants (0-2y)</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      name="infants"
+                      value={formik.values.infants}
+                      onChange={(e) => formik.setFieldValue("infants", parseInt(e.target.value) || 0)}
+                      onBlur={formik.handleBlur}
+                      className="h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs pt-0.5">
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Estimated Budget (₹)</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      {...formik.getFieldProps("budget")}
+                      placeholder="e.g. 75000"
+                      className="h-9.5 bg-slate-50/50 border-slate-200 text-xs font-bold text-emerald-700"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Budget Structure</label>
+                    <Select
+                      value={formik.values.budgetType}
+                      onValueChange={(val) => {
+                        formik.setFieldValue("budgetType", val as "total" | "per_person");
+                        formik.setFieldTouched("budgetType", true);
+                      }}
+                    >
+                      <SelectTrigger className="h-9.5 text-xs bg-slate-50/50 border-slate-200">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-white border-slate-200">
+                        <SelectItem value="total">Total Package Budget</SelectItem>
+                        <SelectItem value="per_person">Per Person Budget</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
             </div>

@@ -28,17 +28,17 @@ export function TopDestinationsCustomersCard({
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 h-64" />
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 h-64" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-pulse h-full">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 h-64" />
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 h-64" />
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
       {/* 1. Top Destinations */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-3.5 flex flex-col h-full">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -46,12 +46,12 @@ export function TopDestinationsCustomersCard({
               <span className="truncate">Top Destinations</span>
             </h3>
             <p className="text-xs text-slate-500 truncate">
-              Most popular destinations by bookings and revenue.
+              Popular destinations by bookings &amp; revenue.
             </p>
           </div>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2 flex-1">
           {destinations.length === 0 ? (
             <p className="text-xs text-slate-400 italic p-3 bg-slate-50 rounded-xl">
               No destination data recorded for this period.
@@ -83,7 +83,7 @@ export function TopDestinationsCustomersCard({
       </div>
 
       {/* 2. Top High-Value Customers */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-3.5 flex flex-col h-full">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
           <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -91,7 +91,7 @@ export function TopDestinationsCustomersCard({
               <span className="truncate">Top Customers</span>
             </h3>
             <p className="text-xs text-slate-500 truncate">
-              Leading clients by total spend and booking volume.
+              Leading clients by spend &amp; bookings.
             </p>
           </div>
           <Link href="/customers" className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap">
@@ -99,7 +99,7 @@ export function TopDestinationsCustomersCard({
           </Link>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2 flex-1">
           {customers.length === 0 ? (
             <p className="text-xs text-slate-400 italic p-3 bg-slate-50 rounded-xl">
               No customer bookings recorded for this period.

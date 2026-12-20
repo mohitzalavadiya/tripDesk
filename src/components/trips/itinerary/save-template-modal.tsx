@@ -95,7 +95,7 @@ export function SaveTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md bg-white p-6">
+      <DialogContent className="sm:max-w-md bg-white p-5 max-h-[88dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
             <BookmarkPlus className="h-4 w-4 text-indigo-600" />
@@ -208,7 +208,7 @@ export function SaveTemplateModal({
             />
           </div>
 
-          <DialogFooter className="pt-2 flex flex-col sm:flex-row gap-2">
+          <DialogFooter className="mx-0 mb-0 px-0 pb-0 pt-3 bg-transparent border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button
               type="button"
               variant="outline"

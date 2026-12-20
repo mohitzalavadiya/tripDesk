@@ -295,73 +295,72 @@ function QuotationsPageContent() {
 
   return (
     <div className="min-h-[calc(100vh-64px)] w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-4">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Quotations & Proposals" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
+        {/* Compact Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
           {/* Left Title & Telemetry */}
-          <div className="space-y-3 z-10 min-w-0">
+          <div className="space-y-1.5 z-10 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
                 <FileText className="h-3 w-3 text-indigo-500 shrink-0" />
-                Commercial Proposals
+                Proposals
               </span>
               <span className="text-slate-300 hidden xs:inline">•</span>
               <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-                {pagination.total} proposals generated
+                {pagination.total} generated
               </span>
+              <span className="text-slate-300 hidden sm:inline">•</span>
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                {[
+                  { label: "All", value: "all" },
+                  { label: "Draft", value: QuotationStatus.DRAFT },
+                  { label: "Sent", value: QuotationStatus.SENT },
+                  { label: "Viewed", value: QuotationStatus.VIEWED },
+                  { label: "Accepted", value: QuotationStatus.ACCEPTED },
+                  { label: "Rejected", value: QuotationStatus.REJECTED },
+                ].map((tab) => (
+                  <button
+                    key={tab.value}
+                    onClick={() => {
+                      setStatusFilter(tab.value);
+                      setPage(1);
+                    }}
+                    className={`px-2 py-0.5 rounded-md font-semibold text-[11px] transition-colors cursor-pointer ${
+                      statusFilter === tab.value
+                        ? "bg-indigo-600 text-white shadow-2xs"
+                        : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
                 Quotations & Proposals
               </h1>
-              <span className="text-xs font-medium text-slate-500 hidden sm:inline-block">
-                Generate, manage, snapshot, and share client pricing proposals
+              <span className="text-xs font-medium text-slate-500 hidden md:inline-block">
+                Generate, snapshot, and share client pricing proposals
               </span>
-            </div>
-
-            {/* Status Quick Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-              {[
-                { label: "All", value: "all" },
-                { label: "Draft", value: QuotationStatus.DRAFT },
-                { label: "Sent", value: QuotationStatus.SENT },
-                { label: "Viewed", value: QuotationStatus.VIEWED },
-                { label: "Accepted", value: QuotationStatus.ACCEPTED },
-                { label: "Rejected", value: QuotationStatus.REJECTED },
-              ].map((tab) => (
-                <button
-                  key={tab.value}
-                  onClick={() => {
-                    setStatusFilter(tab.value);
-                    setPage(1);
-                  }}
-                  className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
-                    statusFilter === tab.value
-                      ? "bg-indigo-600 text-white shadow-2xs"
-                      : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
             </div>
           </div>
 
           {/* Right Action Controls */}
           {canCreateQuotation && (
-            <div className="flex items-center gap-3 z-10 w-full sm:w-auto lg:self-center min-w-0">
+            <div className="flex items-center gap-2 z-10 w-full sm:w-auto lg:self-center min-w-0">
               <Button
                 onClick={handleGenerateQuotation}
                 disabled={isReadOnly}
-                className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+                className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8.5 px-3.5 rounded-lg shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
               >
-                <Plus className="h-4 w-4 shrink-0" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 Generate from Trip
               </Button>
             </div>

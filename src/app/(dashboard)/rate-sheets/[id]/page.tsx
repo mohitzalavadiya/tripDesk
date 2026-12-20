@@ -263,60 +263,48 @@ export default function RateSheetDetailPage() {
   const isExpired = new Date(rateSheet.validTo) < new Date();
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Rate Sheet Detail" />}
 
-        {/* Top Hero Command Header */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden space-y-4 sm:space-y-5">
-          <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-purple-50/70 via-purple-50/20 to-transparent pointer-events-none" />
+        {/* Compact Rate Sheet Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <Link
+                href="/rate-sheets"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+                title="Back to Rate Sheets"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </Link>
+              <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-black text-slate-900 tracking-tight break-words">
+                    {rateSheet.name}
+                  </h1>
+                  <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    {rateSheet.rateSheetNumber || "RAT-LEGACY"}
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-bold whitespace-nowrap px-1.5 ${
+                      isExpired
+                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : rateSheet.status === "ACTIVE"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    {isExpired ? "EXPIRED" : rateSheet.status}
+                  </Badge>
+                </div>
 
-          {/* Breadcrumb & Badges */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 z-10">
-            <Link
-              href="/rate-sheets"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </Link>
-            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold tracking-wide uppercase bg-purple-50 text-purple-700 border border-purple-100 whitespace-nowrap">
-              <Sparkles className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-purple-500" />
-              Hotel Tariff
-            </span>
-            <span className="text-[11px] sm:text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
-              {rateSheet.rateSheetNumber || "RAT-LEGACY"}
-            </span>
-            <Badge
-              variant="outline"
-              className={`text-[9px] sm:text-[10px] font-bold whitespace-nowrap px-1.5 sm:px-2.5 ${
-                isExpired
-                  ? "bg-amber-50 text-amber-700 border-amber-200"
-                  : rateSheet.status === "ACTIVE"
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-slate-100 text-slate-600 border-slate-200"
-              }`}
-            >
-              {isExpired ? "EXPIRED" : rateSheet.status}
-            </Badge>
-          </div>
-
-          {/* Main Info Row */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 z-10">
-            <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-              <div className="h-11 w-11 sm:h-16 sm:w-16 rounded-xl sm:rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold border border-purple-100 shadow-2xs shrink-0">
-                <HotelIcon className="h-5 w-5 sm:h-8 sm:w-8" />
-              </div>
-
-              <div className="space-y-1.5 min-w-0 flex-1">
-                <h1 className="text-base sm:text-xl lg:text-2xl font-black text-slate-900 tracking-tight leading-snug sm:leading-tight break-words">
-                  {rateSheet.name}
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600">
                   <span className="flex items-center gap-1 font-semibold text-slate-800">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="break-words">{formatDateDisplay(rateSheet.validFrom)} → {formatDateDisplay(rateSheet.validTo)}</span>
+                    <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+                    <span>{formatDateDisplay(rateSheet.validFrom)} → {formatDateDisplay(rateSheet.validTo)}</span>
                   </span>
 
                   {rateSheet.seasonName && (
@@ -327,8 +315,8 @@ export default function RateSheetDetailPage() {
 
                   {rateSheet.supplier && (
                     <span className="inline-flex items-center gap-1 font-semibold text-slate-700 before:content-['•'] before:mr-1 before:text-slate-300">
-                      <Truck className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                      <span className="break-words">{rateSheet.supplier.name}</span>
+                      <Truck className="h-3 w-3 text-slate-500 shrink-0" />
+                      <span>{rateSheet.supplier.name}</span>
                     </span>
                   )}
                 </div>
@@ -336,16 +324,16 @@ export default function RateSheetDetailPage() {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-2 pt-1 lg:pt-0 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsEditOpen(true)}
                 disabled={isReadOnly}
-                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-9 rounded-xl shadow-2xs cursor-pointer gap-1.5"
+                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer gap-1"
               >
                 <Edit2 className="h-3.5 w-3.5 text-slate-500" />
-                Edit Rate Sheet
+                Edit
               </Button>
 
               <DropdownMenu>
@@ -354,9 +342,9 @@ export default function RateSheetDetailPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-white hover:bg-slate-50 border-slate-200 h-9 w-9 p-0 rounded-xl shadow-2xs cursor-pointer"
+                      className="bg-white hover:bg-slate-50 border-slate-200 h-8 w-8 p-0 rounded-lg shadow-2xs cursor-pointer"
                     >
-                      <MoreVertical className="h-4 w-4 text-slate-500" />
+                      <MoreVertical className="h-3.5 w-3.5 text-slate-500" />
                     </Button>
                   }
                 />

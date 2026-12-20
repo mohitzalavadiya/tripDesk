@@ -36,9 +36,9 @@ export function ReceivablesPayablesCard({
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 h-64" />
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 h-64" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-pulse">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 h-64" />
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 h-64" />
       </div>
     );
   }
@@ -47,9 +47,9 @@ export function ReceivablesPayablesCard({
   const topSuppliers = payables?.topSuppliers || [];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* 1. Accounts Receivable & Overdue Cash Inflow */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-4 flex flex-col justify-between">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 flex flex-col justify-between h-full">
         <div>
           <div className="flex items-start sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="min-w-0 flex-1">
@@ -126,7 +126,7 @@ export function ReceivablesPayablesCard({
       </div>
 
       {/* 2. Supplier Payables & Vendor Commitments */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-4 flex flex-col justify-between">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 flex flex-col justify-between h-full">
         <div>
           <div className="border-b border-slate-100 pb-3">
             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">

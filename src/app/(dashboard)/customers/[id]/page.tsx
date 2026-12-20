@@ -510,69 +510,58 @@ function CustomerDetailPageContent() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Customer Profile" />}
 
-        {/* Top Hero Command Header */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden space-y-4 sm:space-y-5">
-          <div className="absolute top-0 right-0 w-80 h-full from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
-
-          {/* Breadcrumb & Badges */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 z-10">
-            <Link
-              href="/customers"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </Link>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-blue-50 text-blue-700 border border-blue-100">
-              <Users className="h-3 w-3 text-blue-500 shrink-0" />
-              Customer 360 Profile
-            </span>
-            <span className="text-slate-300 hidden sm:inline">•</span>
-            <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-              {customer.customerNumber || "CUS-LEGACY"}
-            </span>
-            {customer.archivedAt && (
-              <span className="text-[10px] bg-rose-50 text-rose-700 font-bold px-2 py-0.5 rounded border border-rose-200">
-                Archived
-              </span>
-            )}
-          </div>
-
-          {/* Main Info Row */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 z-10">
-            <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+        {/* Compact Profile Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <Link
+                href="/customers"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+                title="Back to Customers"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </Link>
               <div
-                className={`h-12 w-12 sm:h-16 sm:w-16 rounded-2xl bg-gradient-to-tr ${getGradient(
+                className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-tr ${getGradient(
                   customer.name
-                )} text-white flex items-center justify-center font-black text-lg sm:text-xl shadow-xs shrink-0`}
+                )} text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0`}
               >
                 {getInitials(customer.name)}
               </div>
 
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">{customer.name}</h1>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-black text-slate-900 tracking-tight truncate">{customer.name}</h1>
+                  <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                    {customer.customerNumber || "CUS-LEGACY"}
+                  </span>
                   {customer.isRepeatCustomer ? (
-                    <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-[10px] sm:text-[11px] font-bold">
+                    <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-[10px] font-bold">
                       Repeat Client
                     </Badge>
                   ) : (
-                    <Badge className="bg-slate-100 text-slate-700 border-slate-200 text-[10px] sm:text-[11px] font-medium">
+                    <Badge className="bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-medium">
                       New Client
                     </Badge>
                   )}
+                  {customer.archivedAt && (
+                    <span className="text-[10px] bg-rose-50 text-rose-700 font-bold px-1.5 py-0.5 rounded border border-rose-200">
+                      Archived
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600">
                   <a
                     href={`tel:${customer.phone}`}
                     className="flex items-center gap-1 hover:text-indigo-600 font-semibold transition-colors"
                   >
-                    <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <Phone className="h-3 w-3 text-slate-400 shrink-0" />
                     <span>{customer.phone}</span>
                   </a>
 
@@ -587,7 +576,7 @@ function CustomerDetailPageContent() {
                         href={`mailto:${customer.email}`}
                         className="flex items-center gap-1 hover:text-indigo-600 transition-colors min-w-0 max-w-full sm:max-w-none"
                       >
-                        <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <Mail className="h-3 w-3 text-slate-400 shrink-0" />
                         <span className="truncate">{customer.email}</span>
                       </a>
                     </>
@@ -597,7 +586,7 @@ function CustomerDetailPageContent() {
                     <>
                       <span className="text-slate-300 hidden sm:inline">•</span>
                       <span className="flex items-center gap-1 min-w-0 max-w-full sm:max-w-none">
-                        <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
                         <span className="truncate">{customer.city || customer.address}</span>
                       </span>
                     </>
@@ -607,33 +596,35 @@ function CustomerDetailPageContent() {
             </div>
 
             {/* Actions */}
-            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsEditOpen(true)}
                 disabled={isReadOnly}
-                className="flex-1 sm:flex-initial justify-center bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8.5 px-3 rounded-xl shadow-2xs cursor-pointer gap-1.5 whitespace-nowrap"
+                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer gap-1 whitespace-nowrap"
               >
                 <Edit2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                Edit Profile
+                Edit
               </Button>
 
               <Button
+                size="sm"
                 onClick={handleOpenQuickLog}
                 disabled={isReadOnly}
-                className="flex-1 sm:flex-initial justify-center bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-8.5 px-3 rounded-xl shadow-xs cursor-pointer gap-1.5 whitespace-nowrap disabled:opacity-50"
+                className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs cursor-pointer gap-1 whitespace-nowrap disabled:opacity-50"
               >
-                <Phone className="h-4 w-4 shrink-0" />
+                <Phone className="h-3.5 w-3.5 shrink-0" />
                 Log Interaction
               </Button>
 
               <Button
+                size="sm"
                 onClick={() => router.push(`/trips/new?customerId=${customer.id}`)}
                 disabled={isReadOnly}
-                className="flex-1 sm:flex-initial justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8.5 px-3 rounded-xl shadow-xs cursor-pointer gap-1.5 whitespace-nowrap"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs cursor-pointer gap-1 whitespace-nowrap"
               >
-                <Plus className="h-4 w-4 shrink-0" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 New Trip
               </Button>
 
@@ -643,9 +634,9 @@ function CustomerDetailPageContent() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-white hover:bg-slate-50 border-slate-200 h-8.5 w-8.5 p-0 rounded-xl shadow-2xs cursor-pointer shrink-0"
+                      className="bg-white hover:bg-slate-50 border-slate-200 h-8 w-8 p-0 rounded-lg shadow-2xs cursor-pointer shrink-0"
                     >
-                      <MoreVertical className="h-4 w-4 text-slate-500" />
+                      <MoreVertical className="h-3.5 w-3.5 text-slate-500" />
                     </Button>
                   }
                 />

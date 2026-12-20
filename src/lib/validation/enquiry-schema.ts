@@ -15,7 +15,8 @@ export const createEnquirySchema = z
   .object({
     customerId: z.string().min(1, "Customer ID is required"),
     title: z.string().trim().max(200).optional(),
-    destination: z.string().trim().min(1, "Destination is required").max(200),
+    destination: z.string().trim().max(200).optional(),
+    destinationIds: z.array(z.string().trim().min(1)).optional(),
     origin: z.string().trim().max(200).optional().nullable(),
     startDate: z.coerce.date().optional().nullable(),
     endDate: z.coerce.date().optional().nullable(),
@@ -39,6 +40,17 @@ export const createEnquirySchema = z
     nextFollowUpAt: z.coerce.date().optional().nullable(),
   })
   .refine(
+    (data) =>
+      Boolean(
+        (data.destination && data.destination.trim().length > 0) ||
+          (data.destinationIds && data.destinationIds.length > 0)
+      ),
+    {
+      message: "Destination is required",
+      path: ["destination"],
+    }
+  )
+  .refine(
     (data) => {
       if (data.startDate && data.endDate) {
         return new Date(data.endDate) >= new Date(data.startDate);
@@ -61,6 +73,7 @@ export const updateEnquirySchema = z
     customerId: z.string().min(1).optional(),
     title: z.string().trim().max(200).optional(),
     destination: z.string().trim().min(1).max(200).optional(),
+    destinationIds: z.array(z.string().trim().min(1)).optional(),
     origin: z.string().trim().max(200).optional().nullable(),
     startDate: z.coerce.date().optional().nullable(),
     endDate: z.coerce.date().optional().nullable(),
@@ -253,6 +266,7 @@ export type AssignLeadInput = z.infer<typeof assignLeadSchema>;
 export const convertEnquiryToTripSchema = z.object({
   title: z.string().trim().max(200).optional(),
   notes: z.string().trim().max(5000).optional().nullable(),
+  destinationIds: z.array(z.string().trim().min(1)).optional(),
 });
 
 export type ConvertEnquiryToTripInput = z.infer<typeof convertEnquiryToTripSchema>;

@@ -188,82 +188,77 @@ export default function HotelProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Hotel Profile" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10">
-            <div className="flex items-center gap-2.5">
-              <Link
-                href="/hotels"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-              </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100">
-                <HotelIcon className="h-3 w-3 text-indigo-500" />
-                Hotel Profile
-              </span>
-            </div>
+        {/* Compact Hotel Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <Link
+              href="/hotels"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+              title="Back to Hotels"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">
+                  {hotel.name}
+                </h1>
+                {hotel.category && (
+                  <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                    {hotel.category}
+                  </span>
+                )}
+                {hotel.destination && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md">
+                    <Compass className="h-3 w-3 text-emerald-600" />
+                    {hotel.destination.name}
+                    {hotel.destination.state ? ` (${hotel.destination.state})` : ""}
+                  </span>
+                )}
+              </div>
 
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                {hotel.name}
-              </h1>
-              {hotel.category && (
-                <span className="text-xs font-semibold text-slate-500">
-                  {hotel.category}
-                </span>
-              )}
-            </div>
-
-            {/* Micro details */}
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-              {hotel.destination && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
-                  <Compass className="h-3.5 w-3.5 text-emerald-600" />
-                  {hotel.destination.name}
-                  {hotel.destination.state ? ` (${hotel.destination.state})` : ""}
-                </span>
-              )}
-              <span className="flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                {hotel.city ? `${hotel.city}${hotel.state ? `, ${hotel.state}` : ""}` : (hotel.address || "Location unspecified")}
-              </span>
-              {hotel.phone && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600">
                 <span className="flex items-center gap-1">
-                  <Phone className="h-3.5 w-3.5 text-slate-400" />
-                  {hotel.phone}
+                  <MapPin className="h-3 w-3 text-slate-400" />
+                  {hotel.city ? `${hotel.city}${hotel.state ? `, ${hotel.state}` : ""}` : (hotel.address || "Location unspecified")}
                 </span>
-              )}
-              {hotel.email && (
-                <span className="flex items-center gap-1">
-                  <Mail className="h-3.5 w-3.5 text-slate-400" />
-                  {hotel.email}
-                </span>
-              )}
+                {hotel.phone && (
+                  <span className="flex items-center gap-1">
+                    <Phone className="h-3 w-3 text-slate-400" />
+                    {hotel.phone}
+                  </span>
+                )}
+                {hotel.email && (
+                  <span className="flex items-center gap-1">
+                    <Mail className="h-3 w-3 text-slate-400" />
+                    {hotel.email}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2.5 z-10">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               size="sm"
               disabled={isReadOnly}
               onClick={() => setIsEditHotelOpen(true)}
-              className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+              className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
-              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit Hotel
+              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit
             </Button>
             <Button
               variant="outline"
               size="sm"
               disabled={isReadOnly || isArchiving}
               onClick={() => setConfirmOpen(true)}
-              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
               <Archive className="h-3.5 w-3.5 mr-1 text-rose-500" />
               {isArchiving ? "Archiving..." : "Archive"}

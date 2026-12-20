@@ -1395,129 +1395,123 @@ export default function TripDetailPage() {
       : 1;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Trip Workspace" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
-
-          {/* Left Title & Telemetry */}
-          <div className="space-y-3 z-10 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Compact Workspace Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <Link
                 href="/trips"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+                title="Back to Trips"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
               </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
-                <Compass className="h-3 w-3 text-indigo-500 shrink-0" />
-                Trip Workspace
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <TripStatusBadge status={trip.status} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 leading-tight">
+                    {trip.title}
+                  </h1>
+                  <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
+                    {duration} Days
+                  </span>
+                  <TripStatusBadge status={trip.status} />
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-2.5">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900 leading-tight">
-                {trip.title}
-              </h1>
-              <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-                {duration} Days Trip
-              </span>
-            </div>
-
-            {/* Micro details */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-slate-600">
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {formatDateDisplay(trip.startDate)} – {formatDateDisplay(trip.endDate)}
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {tripDestinations.length} {tripDestinations.length === 1 ? "Destination" : "Destinations"}
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {travelers.length} Travelers
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {tripHotels.length} Hotels
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <Car className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {tripVehicles.length} Vehicles
-              </span>
-              <span className="text-slate-300 hidden xs:inline">•</span>
-              <span className="flex items-center gap-1 font-medium whitespace-nowrap">
-                <Ticket className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                {tripActivities.length} Activities
-              </span>
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 flex-wrap z-10 w-full sm:w-auto">
-            {trip.status === TripStatus.COMPLETED && (
+            {/* Action buttons */}
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              {trip.status === TripStatus.COMPLETED && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isGeneratingFeedbackLink}
+                  onClick={handleCopyFeedbackLink}
+                  className="bg-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer whitespace-nowrap"
+                  title="Copy Customer Feedback Link"
+                >
+                  {isGeneratingFeedbackLink ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 mr-1 text-amber-600 animate-spin shrink-0" />
+                      Generating...
+                    </>
+                  ) : copiedFeedbackLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 mr-1 text-emerald-600 shrink-0" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare className="h-3.5 w-3.5 mr-1 text-amber-600 shrink-0" />
+                      {activeShareLink ? "Feedback Link" : "Feedback Link"}
+                    </>
+                  )}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
-                disabled={isGeneratingFeedbackLink}
-                onClick={handleCopyFeedbackLink}
-                className="flex-1 xs:flex-initial bg-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer justify-center whitespace-nowrap"
-                title="Copy Customer Feedback Link"
+                disabled={isReadOnly}
+                onClick={() => setIsEditOpen(true)}
+                className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                {isGeneratingFeedbackLink ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 mr-1 text-amber-600 animate-spin shrink-0" />
-                    Generating...
-                  </>
-                ) : copiedFeedbackLink ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 mr-1 text-emerald-600 shrink-0" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <MessageSquare className="h-3.5 w-3.5 mr-1 text-amber-600 shrink-0" />
-                    {activeShareLink ? "Feedback Link" : "Get Feedback Link"}
-                  </>
-                )}
+                <Edit2 className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" /> Edit Trip
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly}
-              onClick={() => setIsEditOpen(true)}
-              className="flex-1 xs:flex-initial bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50 justify-center whitespace-nowrap"
-            >
-              <Edit2 className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" /> Edit Trip
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly || isArchiving}
-              onClick={handleArchiveTrip}
-              className="flex-1 xs:flex-initial bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50 justify-center whitespace-nowrap"
-            >
-              <Archive className="h-3.5 w-3.5 mr-1 text-rose-500 shrink-0" />
-              {isArchiving ? "Archiving..." : "Archive"}
-            </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isReadOnly || isArchiving}
+                onClick={handleArchiveTrip}
+                className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <Archive className="h-3.5 w-3.5 mr-1 text-rose-500 shrink-0" />
+                {isArchiving ? "Archiving..." : "Archive"}
+              </Button>
+            </div>
+          </div>
+
+          {/* Micro details */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+              {formatDateDisplay(trip.startDate)} – {formatDateDisplay(trip.endDate)}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
+              {tripDestinations.length} {tripDestinations.length === 1 ? "Destination" : "Destinations"}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <Users className="h-3 w-3 text-slate-400 shrink-0" />
+              {travelers.length} Travelers
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
+              {tripHotels.length} Hotels
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <Car className="h-3 w-3 text-slate-400 shrink-0" />
+              {tripVehicles.length} Vehicles
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+              <Ticket className="h-3 w-3 text-slate-400 shrink-0" />
+              {tripActivities.length} Activities
+            </span>
           </div>
         </div>
 
         {/* Workspace Navigation Tabs */}
-        <div className="border-b border-slate-200 bg-white rounded-xl shadow-2xs px-3">
-          <div className="flex gap-2 overflow-x-auto py-2">
+        <div className="border-b border-slate-200 bg-white rounded-xl shadow-2xs px-2.5">
+          <div className="flex gap-1.5 overflow-x-auto py-1.5">
             {[
               { id: "overview", label: "Overview", icon: Info },
               { id: "travelers", label: "Travelers", icon: Users, count: travelers.length },

@@ -438,15 +438,15 @@ export default function TripOperationsDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-20">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-14">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3.5">
         {/* Read-only Banner */}
         {isReadOnly && (
           <ReadOnlyBanner moduleName="Operations" />
         )}
 
         {/* ─── TOP BREADCRUMB & HEADER BAR ─────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200/80 pb-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-b border-slate-200/80 pb-3">
           <div className="space-y-1.5 w-full sm:w-auto">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
               <Link href="/operations" className="hover:text-indigo-600 transition-colors flex items-center gap-1 shrink-0">

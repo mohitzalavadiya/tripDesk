@@ -192,58 +192,49 @@ export default function ActivitiesPage() {
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Activities & Excursions" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
+        {/* Compact Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
           {/* Left Title & Telemetry */}
-          <div className="space-y-3 z-10">
+          <div className="space-y-1 z-10 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
                 <Ticket className="h-3 w-3 text-indigo-500 shrink-0" />
-                Experiences & Sightseeing
+                Activities
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs font-semibold text-slate-500">
-                {pagination.total} activities registered
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                <Sparkles className="h-3 w-3 text-emerald-600 shrink-0" />
+                {pagination.total} available
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-xs font-medium text-slate-500">
+                Page {pagination.page}/{pagination.totalPages}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
                 Activities & Excursions
               </h1>
-              <span className="text-xs font-medium text-slate-500 hidden sm:inline-block">
-                Manage sightseeing day-tours, adventure tickets, entry passes, and excursion tariffs
+              <span className="text-xs font-medium text-slate-500 hidden md:inline-block">
+                Sightseeing day-tours, adventure tickets, entry passes, and tariffs
               </span>
-            </div>
-
-            {/* Micro-Telemetry Stat Badges */}
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-medium border border-emerald-100/60 shrink-0">
-                <Sparkles className="h-3 w-3 text-emerald-600 shrink-0" />
-                <span className="font-bold text-emerald-950">{pagination.total}</span> Activities Available
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-slate-100/80 text-slate-700 font-medium shrink-0">
-                <span>Page</span>
-                <strong className="text-slate-900">{pagination.page}</strong>
-                <span>of</span>
-                <strong className="text-slate-900">{pagination.totalPages}</strong>
-              </div>
             </div>
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-3 z-10 self-stretch sm:self-start lg:self-center w-full sm:w-auto">
+          <div className="flex items-center gap-2 z-10 w-full sm:w-auto">
             <Button
               onClick={handleAddActivity}
-              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8.5 px-3.5 rounded-lg shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Add Activity
             </Button>
           </div>
