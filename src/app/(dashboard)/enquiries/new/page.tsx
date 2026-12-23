@@ -562,13 +562,13 @@ function NewEnquiryForm() {
                         error={getFieldError("selectedCustomerId")}
                         onSelect={(customer) => {
                           setSelectedCustomerObj(customer);
-                          formik.setFieldValue("selectedCustomerId", customer.id);
-                          formik.setFieldTouched("selectedCustomerId", true);
+                          formik.setFieldValue("selectedCustomerId", customer.id, true);
+                          formik.setFieldTouched("selectedCustomerId", true, false);
                         }}
                         onClear={() => {
                           setSelectedCustomerObj(null);
-                          formik.setFieldValue("selectedCustomerId", "");
-                          formik.setFieldTouched("selectedCustomerId", true);
+                          formik.setFieldValue("selectedCustomerId", "", true);
+                          formik.setFieldTouched("selectedCustomerId", true, false);
                           setDuplicateEnquiries([]);
                         }}
                         onQuickAdd={(prefill) => {

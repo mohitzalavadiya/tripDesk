@@ -182,7 +182,12 @@ export function SaveTemplateModal({
               onValueChange={(val) => setDestinationId(val === "none" || !val ? "" : val)}
             >
               <SelectTrigger className="h-9 text-xs bg-white border-slate-200">
-                <SelectValue placeholder="All destinations / None" />
+                <SelectValue placeholder="All destinations / None">
+                  {destinationId
+                    ? destinations.find((d) => d.id === destinationId)?.name ||
+                      "All destinations / None"
+                    : "None (Universal)"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="bg-white border-slate-200">
                 <SelectItem value="none">None (Universal)</SelectItem>

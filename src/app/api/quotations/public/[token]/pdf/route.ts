@@ -107,6 +107,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           date: ta.date || null,
           description: ta.description || null,
           notes: ta.notes || null,
+          type: ta.type || null,
         })),
       },
       tier: quotation.tier,

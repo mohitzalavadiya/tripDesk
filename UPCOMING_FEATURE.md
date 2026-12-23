@@ -164,6 +164,9 @@ phase 2
 check responsive
 Add fix amout markup
 need to add option for Hotel in trip
+fix role feature
+fix number field
+Payment Terms & Milestone Schedule
 
 
 phase 3

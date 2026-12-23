@@ -1,6 +1,7 @@
 import "server-only";
 
 import { pdfBrandingHelper } from "@/lib/services/pdf-branding-helper";
+import { formatCustomerSafeHotelNote, classifyActivityInclusion, sanitizePdfActivityName } from "@/lib/utils/accommodation-format";
 import PDFDocument from "pdfkit";
 
 export interface QuotationPdfData {
@@ -91,6 +92,8 @@ export interface QuotationPdfData {
       date?: Date | string | null;
       description?: string | null;
       notes?: string | null;
+      type?: string | null;
+      isIncluded?: boolean | null;
     }>;
   } | null;
 
@@ -615,8 +618,9 @@ export class QuotationPdfService {
           drawSectionHeader("Hotel Accommodations", "Selected comfortable accommodations for your stay");
 
           hotels.forEach((h) => {
-            const notesHeight = h.notes
-              ? doc.fontSize(7.5).font("Helvetica").heightOfString(h.notes, { width: contentWidth - 24, lineGap: 1.5 }) + 4
+            const safeNote = formatCustomerSafeHotelNote(h.notes);
+            const notesHeight = safeNote
+              ? doc.fontSize(7.5).font("Helvetica").heightOfString(safeNote, { width: contentWidth - 24, lineGap: 1.5 }) + 4
               : 0;
             const boxH = Math.max(56, (h.city ? 54 : 46) + notesHeight);
 
@@ -702,12 +706,12 @@ export class QuotationPdfService {
                 .text(dateStr, margin + contentWidth - 160, boxY + 28, { width: 148, align: "right" });
             }
 
-            if (h.notes) {
+            if (safeNote) {
               doc
                 .fillColor(textMuted)
                 .fontSize(7.5)
                 .font("Helvetica-Oblique")
-                .text(`Note: ${h.notes}`, margin + 12, boxY + (h.city ? 52 : 40), { width: contentWidth - 24, lineGap: 1.5 });
+                .text(`Note: ${safeNote}`, margin + 12, boxY + (h.city ? 52 : 40), { width: contentWidth - 24, lineGap: 1.5 });
             }
 
             doc.y = boxY + boxH + 10;
@@ -785,67 +789,145 @@ export class QuotationPdfService {
         // 7. SIGHTSEEING & EXPERIENCES (DYNAMIC HEIGHT & NO PRICING)
         // ═════════════════════════════════════════════
         const activities = data.trip?.activities || [];
-        if (activities.length > 0) {
+        const includedActivities = activities.filter((a) => classifyActivityInclusion(a) === "INCLUDED");
+        const excludedActivities = activities.filter((a) => classifyActivityInclusion(a) === "EXCLUDED");
+
+        if (includedActivities.length > 0 || excludedActivities.length > 0) {
+          ensureSpace(88);
           drawSectionHeader("Sightseeing & Experiences", "Planned excursions and curated activities");
 
-          activities.forEach((act) => {
-            const descH = act.description
-              ? doc.fontSize(7.5).font("Helvetica").heightOfString(act.description, { width: contentWidth - 24, lineGap: 1.5 })
-              : 0;
-            const actH = Math.max(46, 30 + descH);
+          const renderActivityPanel = (
+            panelTitle: string,
+            panelSubtitle: string,
+            panelActivities: typeof activities,
+            accentBg: string,
+            accentBorder: string,
+            accentText: string,
+            isIncludedPanel: boolean
+          ) => {
+            if (panelActivities.length === 0) return;
 
-            ensureSpace(actH + 12);
-            const actY = doc.y;
-
-            doc
-              .roundedRect(margin, actY, contentWidth, actH, 6)
-              .fillAndStroke(bgCard, borderLight);
-
-            // Activity Badge
-            const tagW = 56;
-            doc
-              .roundedRect(margin + 12, actY + 8, tagW, 16, 3)
-              .fillAndStroke(brandLight, "#C7D2FE");
-
-            doc
-              .fillColor(brandIndigo)
-              .fontSize(7)
-              .font("Helvetica-Bold")
-              .text("ACTIVITY", margin + 12, actY + 12.5, { width: tagW, align: "center" });
-
-            // Activity Name - Vertically Centered with Badge
-            doc
-              .fillColor(textDark)
-              .fontSize(9.5)
-              .font("Helvetica-Bold")
-              .text(act.name, margin + 74, actY + 11, { width: contentWidth - 190, ellipsis: true });
-
-            if (act.date) {
+            const drawPanelHeader = () => {
+              ensureSpace(28);
+              const hY = doc.y;
               doc
-                .fillColor(brandIndigo)
-                .fontSize(7.5)
+                .roundedRect(margin, hY, contentWidth, 22, 4)
+                .fillAndStroke(accentBg, accentBorder);
+              if (isIncludedPanel) {
+                doc
+                  .moveTo(margin + 10, hY + 11.5)
+                  .lineTo(margin + 13, hY + 14.5)
+                  .lineTo(margin + 18, hY + 8)
+                  .strokeColor(accentText)
+                  .lineWidth(1.4)
+                  .stroke();
+              } else {
+                doc
+                  .moveTo(margin + 10.5, hY + 8.5)
+                  .lineTo(margin + 16.5, hY + 14.5)
+                  .moveTo(margin + 16.5, hY + 8.5)
+                  .lineTo(margin + 10.5, hY + 14.5)
+                  .strokeColor(accentText)
+                  .lineWidth(1.4)
+                  .stroke();
+              }
+              doc
+                .fillColor(accentText)
+                .fontSize(8.5)
                 .font("Helvetica-Bold")
-                .text(
-                  new Date(act.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-                  margin + contentWidth - 130,
-                  actY + 11,
-                  { width: 118, align: "right" }
-                );
-            }
+                .text(panelTitle, margin + 24, hY + 6.5, { width: 146 });
+              doc
+                .fillColor(textMuted)
+                .fontSize(7.5)
+                .font("Helvetica")
+                .text(panelSubtitle, margin + 170, hY + 7, { width: contentWidth - 180, align: "right" });
+              doc.y = hY + 26;
+              doc.x = margin;
+            };
 
-            const sub = [act.city ? `Location: ${act.city}` : "", act.description].filter(Boolean).join("   |   ");
-            doc
-              .fillColor(textMuted)
-              .fontSize(7.5)
-              .font("Helvetica")
-              .text(sub || "Curated sightseeing experience", margin + 12, actY + 28, {
-                width: contentWidth - 24,
-                lineGap: 1.5,
-              });
+            drawPanelHeader();
 
-            doc.y = actY + actH + 10;
-            doc.x = margin;
-          });
+            panelActivities.forEach((act, idx) => {
+              const sub = [act.city ? `Location: ${act.city}` : "", act.description].filter(Boolean).join("   |   ");
+              const subH = sub
+                ? doc.fontSize(7.2).font("Helvetica").heightOfString(sub, { width: contentWidth - 36, lineGap: 1.2 }) + 2
+                : 0;
+              const rowH = 18 + subH;
+
+              ensureSpace(rowH + 4);
+
+              const rowY = doc.y;
+              doc
+                .fillColor(accentText)
+                .fontSize(8.5)
+                .font("Helvetica-Bold")
+                .text(`${idx + 1}.`, margin + 8, rowY + 3, { width: 20 });
+
+              doc
+                .fillColor(textDark)
+                .fontSize(8.8)
+                .font("Helvetica-Bold")
+                .text(sanitizePdfActivityName(act.name), margin + 28, rowY + 3, { width: contentWidth - 130, ellipsis: true });
+
+              if (act.date) {
+                doc
+                  .fillColor(brandIndigo)
+                  .fontSize(7.2)
+                  .font("Helvetica-Bold")
+                  .text(
+                    new Date(act.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+                    margin + contentWidth - 96,
+                    rowY + 3.5,
+                    { width: 88, align: "right" }
+                  );
+              }
+
+              if (sub) {
+                doc
+                  .fillColor(textMuted)
+                  .fontSize(7.2)
+                  .font("Helvetica")
+                  .text(sub, margin + 28, rowY + 15, {
+                    width: contentWidth - 36,
+                    lineGap: 1.2,
+                  });
+              }
+
+              if (idx < panelActivities.length - 1) {
+                doc
+                  .moveTo(margin + 8, rowY + rowH + 1)
+                  .lineTo(margin + contentWidth - 8, rowY + rowH + 1)
+                  .strokeColor(borderLight)
+                  .lineWidth(0.5)
+                  .stroke();
+              }
+
+              doc.y = rowY + rowH + 3;
+              doc.x = margin;
+            });
+
+            doc.y += 6;
+          };
+
+          renderActivityPanel(
+            "INCLUDED",
+            "Included in your package",
+            includedActivities,
+            "#ECFDF5",
+            "#A7F3D0",
+            "#047857",
+            true
+          );
+
+          renderActivityPanel(
+            "EXCLUDED",
+            "Not included in your package",
+            excludedActivities,
+            "#FEF2F2",
+            "#FECACA",
+            "#B91C1C",
+            false
+          );
         }
 
         // ═════════════════════════════════════════════════════════════════════

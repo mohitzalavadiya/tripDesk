@@ -1554,7 +1554,7 @@ export default function TripQuotationEditorPage() {
         )}
 
         {/* Trip vs Quotation Divergence Alert */}
-        {activeQuote && tripDivergence?.hasChanges && (
+        {/* {activeQuote && tripDivergence?.hasChanges && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
             <div className="flex items-start gap-2.5 text-amber-900">
               <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -1575,7 +1575,7 @@ export default function TripQuotationEditorPage() {
               </Button>
             )}
           </div>
-        )}
+        )} */}
 
         {/* Multi-Version / Tier Comparison Strip (Customer-Safe: no internal costs/markup) */}
         {quotations.length > 1 && activeQuote && (
