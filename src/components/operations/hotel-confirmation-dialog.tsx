@@ -98,8 +98,8 @@ export function HotelConfirmationDialog({
           targetStatus = ConfirmationStatus.AMENDED;
           successMessage = `Hotel ${hotelName} marked as AMENDED with revised details.`;
         } else if (mode === "CANCEL") {
-          targetStatus = ConfirmationStatus.CANCELLED;
-          successMessage = `Hotel booking for ${hotelName} cancelled.`;
+          toast.error("Please use the Cancel Booking button on the hotel card to record cancellation and settlement details.");
+          return;
         }
 
         await operationsClient.updateHotelConfirmation(

@@ -127,7 +127,12 @@ export interface FinanceDashboardResult {
 export interface UnifiedTransactionItem {
   id: string;
   transactionNumber: string;
-  type: "CUSTOMER_PAYMENT" | "CUSTOMER_REFUND" | "SUPPLIER_PAYMENT" | "EXPENSE";
+  type:
+    | "CUSTOMER_PAYMENT"
+    | "CUSTOMER_REFUND"
+    | "SUPPLIER_PAYMENT"
+    | "SUPPLIER_REFUND_RECEIVED"
+    | "EXPENSE";
   category?: string;
   date: string;
   amount: number;
@@ -371,7 +376,8 @@ export const financeService = {
       include: {
         payments: {
           where: { archivedAt: null, status: { in: [PaymentStatus.COMPLETED, PaymentStatus.REFUNDED] } },
-          select: { id: true, amount: true, refundedAmount: true },
+          select: { id: true,
+            serviceCancellationId: true, amount: true, refundedAmount: true },
         },
       },
     });
@@ -1665,6 +1671,196 @@ export const financeService = {
           tripTitle: sp.booking?.trip?.title,
           description: sp.notes || sp.payable?.description || "Payable disbursement",
         });
+      }
+    }
+
+    // 2b. Supplier Cash/Bank Refunds Received (Single source of truth: SupplierRefundReceipt)
+    if ((type === "ALL" || type === "SUPPLIER_REFUND_RECEIVED") && !paymentMethod) {
+      const refundReceipts = await prisma.supplierRefundReceipt.findMany({
+        where: {
+          agencyId,
+          method: "CASH_BANK",
+          ...(query.supplierId ? { supplierId: query.supplierId } : {}),
+          ...(start && end ? { receivedAt: { gte: start, lte: end } } : {}),
+        },
+        include: {
+          serviceCancellation: {
+            select: {
+              id: true,
+              tripOperationId: true,
+              serviceType: true,
+              supplierId: true,
+              supplierPayableId: true,
+              hotelConfirmationId: true,
+              vehicleDispatchId: true,
+              cancellationRef: true,
+              reason: true,
+            },
+          },
+        },
+        orderBy: { receivedAt: "desc" },
+      });
+
+      if (refundReceipts.length > 0) {
+        const supplierIds = Array.from(
+          new Set(
+            refundReceipts
+              .map((r) => r.supplierId ?? r.serviceCancellation.supplierId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        const operationIds = Array.from(
+          new Set(refundReceipts.map((r) => r.serviceCancellation.tripOperationId))
+        );
+        const payableIds = Array.from(
+          new Set(
+            refundReceipts
+              .map((r) => r.serviceCancellation.supplierPayableId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        const hotelConfIds = Array.from(
+          new Set(
+            refundReceipts
+              .map((r) => r.serviceCancellation.hotelConfirmationId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        const vehicleDispatchIds = Array.from(
+          new Set(
+            refundReceipts
+              .map((r) => r.serviceCancellation.vehicleDispatchId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+
+        const [suppliers, operations, payables, hotelConfs, vehicleDispatches] = await Promise.all([
+          supplierIds.length > 0
+            ? prisma.supplier.findMany({
+                where: { id: { in: supplierIds }, agencyId },
+                select: { id: true, name: true },
+              })
+            : Promise.resolve([]),
+          operationIds.length > 0
+            ? prisma.tripOperation.findMany({
+                where: { id: { in: operationIds }, agencyId },
+                select: { id: true, tripId: true, bookingId: true },
+              })
+            : Promise.resolve([]),
+          payableIds.length > 0
+            ? prisma.supplierPayable.findMany({
+                where: { id: { in: payableIds }, agencyId },
+                select: {
+                  id: true,
+                  payeeName: true,
+                  supplier: { select: { name: true } },
+                },
+              })
+            : Promise.resolve([]),
+          hotelConfIds.length > 0
+            ? prisma.hotelConfirmation.findMany({
+                where: { id: { in: hotelConfIds }, agencyId },
+                select: {
+                  id: true,
+                  supplier: { select: { name: true } },
+                  tripHotel: { select: { hotel: { select: { name: true } } } },
+                },
+              })
+            : Promise.resolve([]),
+          vehicleDispatchIds.length > 0
+            ? prisma.vehicleDispatch.findMany({
+                where: { id: { in: vehicleDispatchIds }, agencyId },
+                select: {
+                  id: true,
+                  tripVehicle: { select: { vehicleName: true } },
+                  vehicle: { select: { name: true, supplier: { select: { name: true } } } },
+                },
+              })
+            : Promise.resolve([]),
+        ]);
+
+        const tripIds = Array.from(
+          new Set(operations.map((op) => op.tripId).filter((id): id is string => Boolean(id)))
+        );
+        const bookingIds = Array.from(
+          new Set(operations.map((op) => op.bookingId).filter((id): id is string => Boolean(id)))
+        );
+
+        const [trips, bookings] = await Promise.all([
+          tripIds.length > 0
+            ? prisma.trip.findMany({
+                where: { id: { in: tripIds }, agencyId },
+                select: { id: true, title: true },
+              })
+            : Promise.resolve([]),
+          bookingIds.length > 0
+            ? prisma.booking.findMany({
+                where: { id: { in: bookingIds }, agencyId },
+                select: { id: true, bookingNumber: true, currency: true },
+              })
+            : Promise.resolve([]),
+        ]);
+
+        const supplierMap = new Map(suppliers.map((s) => [s.id, s.name]));
+        const operationMap = new Map(operations.map((op) => [op.id, op]));
+        const payableMap = new Map(payables.map((p) => [p.id, p]));
+        const hotelConfMap = new Map(hotelConfs.map((hc) => [hc.id, hc]));
+        const vehicleDispatchMap = new Map(vehicleDispatches.map((vd) => [vd.id, vd]));
+        const tripMap = new Map(trips.map((t) => [t.id, t]));
+        const bookingMap = new Map(bookings.map((b) => [b.id, b]));
+
+        for (const r of refundReceipts) {
+          const op = operationMap.get(r.serviceCancellation.tripOperationId);
+          const trip = op?.tripId ? tripMap.get(op.tripId) : undefined;
+          const booking = op?.bookingId ? bookingMap.get(op.bookingId) : undefined;
+          const resolvedSupplierId = r.supplierId ?? r.serviceCancellation.supplierId;
+          const directSupplierName = resolvedSupplierId ? supplierMap.get(resolvedSupplierId) : undefined;
+          const payable = r.serviceCancellation.supplierPayableId
+            ? payableMap.get(r.serviceCancellation.supplierPayableId)
+            : undefined;
+          const hotelConf = r.serviceCancellation.hotelConfirmationId
+            ? hotelConfMap.get(r.serviceCancellation.hotelConfirmationId)
+            : undefined;
+          const vehicleDispatch = r.serviceCancellation.vehicleDispatchId
+            ? vehicleDispatchMap.get(r.serviceCancellation.vehicleDispatchId)
+            : undefined;
+
+          const partyName =
+            directSupplierName ||
+            payable?.supplier?.name ||
+            payable?.payeeName ||
+            hotelConf?.supplier?.name ||
+            hotelConf?.tripHotel?.hotel?.name ||
+            vehicleDispatch?.vehicle?.supplier?.name ||
+            vehicleDispatch?.tripVehicle?.vehicleName ||
+            vehicleDispatch?.vehicle?.name ||
+            "Supplier";
+          const cancelRef = r.serviceCancellation.cancellationRef
+            ? ` • Cancel Ref: ${r.serviceCancellation.cancellationRef}`
+            : "";
+
+          items.push({
+            id: r.id,
+            transactionNumber: r.referenceNumber,
+            type: "SUPPLIER_REFUND_RECEIVED",
+            category: `SUPPLIER_REFUND_${r.serviceCancellation.serviceType}`,
+            date: r.receivedAt.toISOString(),
+            amount: Number(r.amount),
+            currency: booking?.currency || "INR",
+            paymentMethod: "CASH_BANK",
+            status: "RECEIVED",
+            referenceNumber: r.referenceNumber,
+            partyName,
+            partyType: "SUPPLIER",
+            bookingId: booking?.id ?? null,
+            bookingNumber: booking?.bookingNumber ?? null,
+            tripId: trip?.id ?? null,
+            tripTitle: trip?.title ?? null,
+            description:
+              r.notes ||
+              `Supplier cash/bank refund (${r.serviceCancellation.serviceType})${cancelRef}`,
+          });
+        }
       }
     }
 

@@ -74,13 +74,14 @@ const METHOD_FILTER_LABELS: Record<string, string> = {
   [PaymentMethod.CARD]: "Card",
   [PaymentMethod.CHEQUE]: "Cheque",
   [PaymentMethod.OTHER]: "Other",
+  CASH_BANK: "Cash / Bank",
 };
 
-export type PaymentDirectionType = "ALL" | "CUSTOMER" | "SUPPLIER";
+export type PaymentDirectionType = "ALL" | "CUSTOMER" | "SUPPLIER" | "SUPPLIER_REFUND";
 
 export interface UnifiedPaymentItem {
   id: string;
-  type: "CUSTOMER" | "SUPPLIER";
+  type: "CUSTOMER" | "SUPPLIER" | "SUPPLIER_REFUND";
   paymentNumber: string;
   referenceNumber?: string | null;
   paymentDate: string | Date;
@@ -130,6 +131,7 @@ function PaymentsPageContent() {
   // Data states
   const [customerPayments, setCustomerPayments] = React.useState<PaymentWithRelations[]>([]);
   const [supplierPayments, setSupplierPayments] = React.useState<any[]>([]);
+  const [supplierRefunds, setSupplierRefunds] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
@@ -182,14 +184,28 @@ function PaymentsPageContent() {
             search: debouncedSearch || undefined,
           })
         : Promise.resolve({ success: true, data: [] });
+      const suppRefundPromise = canViewSupplierDisbursements
+        ? financeClient.getTransactions({
+            type: "SUPPLIER_REFUND_RECEIVED",
+            limit: 100,
+            search: debouncedSearch || undefined,
+          })
+        : Promise.resolve({ success: true, data: [] });
 
-      const [custRes, suppRes] = await Promise.all([custPromise, suppPromise]);
+      const [custRes, suppRes, suppRefundRes] = await Promise.all([
+        custPromise,
+        suppPromise,
+        suppRefundPromise,
+      ]);
 
       if (custRes.success && custRes.data) {
         setCustomerPayments(custRes.data);
       }
       if (suppRes.success && suppRes.data) {
         setSupplierPayments(suppRes.data);
+      }
+      if (suppRefundRes.success && suppRefundRes.data) {
+        setSupplierRefunds(suppRefundRes.data);
       }
     } catch (err: any) {
       if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
@@ -255,13 +271,34 @@ function PaymentsPageContent() {
       });
     }
 
+    // 3. Supplier Refunds Received (Incoming Cash/Bank Refunds from Cancellations)
+    for (const r of supplierRefunds) {
+      list.push({
+        id: r.id,
+        type: "SUPPLIER_REFUND",
+        paymentNumber: r.transactionNumber,
+        referenceNumber: r.referenceNumber,
+        paymentDate: r.date,
+        amount: Number(r.amount),
+        currency: r.currency || "INR",
+        paymentMethod: r.paymentMethod || "CASH_BANK",
+        status: r.status || "RECEIVED",
+        partyName: r.partyName || "Supplier",
+        partySubtext: "Supplier Refund Received",
+        contextNumber: r.bookingNumber || "Cancellation Refund",
+        contextTitle: r.tripTitle || r.description || "Service Cancellation",
+        bookingId: r.bookingId || null,
+        tripId: r.tripId || null,
+      });
+    }
+
     // Sort descending by payment date
     return list.sort((a, b) => {
       const timeA = new Date(a.paymentDate).getTime();
       const timeB = new Date(b.paymentDate).getTime();
       return timeB - timeA;
     });
-  }, [customerPayments, supplierPayments]);
+  }, [customerPayments, supplierPayments, supplierRefunds]);
 
   // Apply in-memory direction, method, and status filters
   const filteredItems = React.useMemo(() => {
@@ -288,6 +325,7 @@ function PaymentsPageContent() {
     let totalDisbursed = 0;
     let customerCount = 0;
     let supplierCount = 0;
+    let supplierRefundCount = 0;
 
     for (const item of unifiedItems) {
       if (item.type === "CUSTOMER") {
@@ -297,6 +335,8 @@ function PaymentsPageContent() {
           const net = Math.max(0, item.amount - (item.refundedAmount || 0));
           totalReceived += net;
         }
+      } else if (item.type === "SUPPLIER_REFUND") {
+        supplierRefundCount++;
       } else {
         supplierCount++;
         // Disbursements: strictly count only completed/paid disbursements
@@ -312,6 +352,7 @@ function PaymentsPageContent() {
       netCashFlow: totalReceived - totalDisbursed,
       customerCount,
       supplierCount,
+      supplierRefundCount,
       totalCount: unifiedItems.length,
     };
   }, [unifiedItems]);
@@ -624,6 +665,21 @@ function PaymentsPageContent() {
                     <ArrowUpRight className="h-3 w-3 shrink-0" />
                     Supplier ({summaryMetrics.supplierCount})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectionFilter("SUPPLIER_REFUND");
+                      setPage(1);
+                    }}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold text-xs shrink-0 whitespace-nowrap transition-all cursor-pointer flex items-center justify-center gap-1 flex-1 sm:flex-none ${
+                      directionFilter === "SUPPLIER_REFUND"
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "text-emerald-700 hover:text-emerald-900"
+                    }`}
+                  >
+                    <ArrowDownLeft className="h-3 w-3 shrink-0" />
+                    Supplier Refunds ({summaryMetrics.supplierRefundCount})
+                  </button>
                 </div>
 
                 {/* Method & Status Filters */}
@@ -670,6 +726,7 @@ function PaymentsPageContent() {
                     <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
                       <SelectItem value="all">All Statuses</SelectItem>
                       <SelectItem value="COMPLETED">Completed</SelectItem>
+                      <SelectItem value="RECEIVED">Received</SelectItem>
                       <SelectItem value="PENDING">Pending</SelectItem>
                       <SelectItem value="REFUNDED">Refunded</SelectItem>
                       <SelectItem value="FAILED">Failed</SelectItem>
@@ -787,6 +844,11 @@ function PaymentsPageContent() {
                                 <ArrowDownLeft className="h-3 w-3 text-emerald-600" />
                                 Customer (IN)
                               </Badge>
+                            ) : item.type === "SUPPLIER_REFUND" ? (
+                              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[10px] gap-1 shrink-0 select-none">
+                                <ArrowDownLeft className="h-3 w-3 text-emerald-600" />
+                                Supplier Refund (IN)
+                              </Badge>
                             ) : (
                               <Badge className="bg-purple-50 text-purple-700 border-purple-200 font-bold text-[10px] gap-1 shrink-0 select-none">
                                 <ArrowUpRight className="h-3 w-3 text-purple-600" />
@@ -842,10 +904,12 @@ function PaymentsPageContent() {
                           <TableCell className="py-3.5 px-4 text-right">
                             <span
                               className={`font-extrabold text-sm ${
-                                isCustomer ? "text-emerald-700" : "text-purple-700"
+                                isCustomer || item.type === "SUPPLIER_REFUND"
+                                  ? "text-emerald-700"
+                                  : "text-purple-700"
                               }`}
                             >
-                              {isCustomer ? "+" : "-"} {formatCurrency(item.amount)}
+                              {isCustomer || item.type === "SUPPLIER_REFUND" ? "+" : "-"} {formatCurrency(item.amount)}
                             </span>
                           </TableCell>
 
@@ -894,6 +958,10 @@ function PaymentsPageContent() {
                               <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[9px] px-1.5 py-0">
                                 IN
                               </Badge>
+                            ) : item.type === "SUPPLIER_REFUND" ? (
+                              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[9px] px-1.5 py-0">
+                                REFUND IN
+                              </Badge>
                             ) : (
                               <Badge className="bg-purple-50 text-purple-700 border-purple-200 font-bold text-[9px] px-1.5 py-0">
                                 OUT
@@ -910,8 +978,14 @@ function PaymentsPageContent() {
                       </div>
 
                       <div className="flex items-center justify-between text-xs font-bold pt-1 border-t border-slate-100">
-                        <span className={isCustomer ? "text-emerald-700" : "text-purple-700"}>
-                          {isCustomer ? "+" : "-"} {formatCurrency(item.amount)}
+                        <span
+                          className={
+                            isCustomer || item.type === "SUPPLIER_REFUND"
+                              ? "text-emerald-700"
+                              : "text-purple-700"
+                          }
+                        >
+                          {isCustomer || item.type === "SUPPLIER_REFUND" ? "+" : "-"} {formatCurrency(item.amount)}
                         </span>
                         <span className="text-[11px] font-normal text-slate-500">
                           {formatDateDisplay(item.paymentDate)} • {METHOD_FILTER_LABELS[item.paymentMethod] ?? item.paymentMethod}

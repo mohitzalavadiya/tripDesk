@@ -106,39 +106,72 @@ function FinanceDashboardContent() {
 
   const [expenseDialogOpen, setExpenseDialogOpen] = React.useState(false);
 
+  const FINANCE_CACHE_TTL_MS = 45_000;
+  const summaryCacheRef = React.useRef<{ key: string; data: any; ts: number } | null>(null);
+  const txCacheRef = React.useRef<{ key: string; data: any[]; meta: any; ts: number } | null>(null);
+  const summaryInFlightRef = React.useRef<Promise<any> | null>(null);
+  const txInFlightRef = React.useRef<Promise<any> | null>(null);
+
   // Load Executive Summary
-  const loadDashboard = React.useCallback(async (isSilent = false) => {
+  const loadDashboard = React.useCallback(async (isSilent = false, bypassCache = false) => {
+    const cacheKey = preset;
+    const now = Date.now();
+    if (!bypassCache && summaryCacheRef.current?.key === cacheKey && now - summaryCacheRef.current.ts < FINANCE_CACHE_TTL_MS) {
+      setData(summaryCacheRef.current.data);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     if (!isSilent) setLoading(true);
     try {
-      const res = await financeClient.getFinanceSummary({ preset });
+      const req = summaryInFlightRef.current || financeClient.getFinanceSummary({ preset });
+      summaryInFlightRef.current = req;
+      const res = await req;
       if (res.data) {
+        summaryCacheRef.current = { key: cacheKey, data: res.data, ts: Date.now() };
         setData(res.data);
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to load financial dashboard.");
     } finally {
+      summaryInFlightRef.current = null;
       setLoading(false);
       setRefreshing(false);
     }
   }, [preset]);
 
   // Load Transactions Ledger
-  const loadTransactions = React.useCallback(async () => {
+  const loadTransactions = React.useCallback(async (bypassCache = false) => {
+    const cacheKey = `${txPage}|${txMeta.limit}|${txType}|${txSearch}`;
+    const now = Date.now();
+    if (!bypassCache && txCacheRef.current?.key === cacheKey && now - txCacheRef.current.ts < FINANCE_CACHE_TTL_MS) {
+      setTransactions(txCacheRef.current.data);
+      if (txCacheRef.current.meta) setTxMeta(txCacheRef.current.meta);
+      setTxLoading(false);
+      return;
+    }
     setTxLoading(true);
     try {
-      const res = await financeClient.getTransactions({
-        page: txPage,
-        limit: txMeta.limit,
-        type: txType,
-        search: txSearch || undefined,
-      });
-      setTransactions(res.data || []);
+      const req =
+        txInFlightRef.current ||
+        financeClient.getTransactions({
+          page: txPage,
+          limit: txMeta.limit,
+          type: txType,
+          search: txSearch || undefined,
+        });
+      txInFlightRef.current = req;
+      const res = await req;
+      const rows = res.data || [];
+      txCacheRef.current = { key: cacheKey, data: rows, meta: res.meta, ts: Date.now() };
+      setTransactions(rows);
       if (res.meta) {
         setTxMeta(res.meta);
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to load transactions ledger.");
     } finally {
+      txInFlightRef.current = null;
       setTxLoading(false);
     }
   }, [txPage, txMeta.limit, txType, txSearch]);
@@ -153,8 +186,10 @@ function FinanceDashboardContent() {
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadDashboard(true);
-    loadTransactions();
+    summaryCacheRef.current = null;
+    txCacheRef.current = null;
+    loadDashboard(true, true);
+    loadTransactions(true);
   };
 
   const handleRecordCustomerPayment = (bookingId?: string) => {

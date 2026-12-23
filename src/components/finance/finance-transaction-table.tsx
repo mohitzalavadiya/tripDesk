@@ -55,6 +55,7 @@ const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   CUSTOMER_PAYMENT: "Customer Payments",
   CUSTOMER_REFUND: "Refunds",
   SUPPLIER_PAYMENT: "Supplier Disbursements",
+  SUPPLIER_REFUND_RECEIVED: "Supplier Refunds Received",
   EXPENSE: "Operational Expenses",
 };
 
@@ -86,6 +87,12 @@ export function FinanceTransactionTable({
         return (
           <Badge className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20 text-[10px] gap-1">
             <ArrowUpRight className="h-3 w-3" /> Supplier Disbursement
+          </Badge>
+        );
+      case "SUPPLIER_REFUND_RECEIVED":
+        return (
+          <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1">
+            <ArrowDownLeft className="h-3 w-3" /> Supplier Refund Received
           </Badge>
         );
       case "EXPENSE":
@@ -149,6 +156,7 @@ export function FinanceTransactionTable({
                 <SelectItem value="CUSTOMER_PAYMENT">Customer Payments</SelectItem>
                 <SelectItem value="CUSTOMER_REFUND">Refunds</SelectItem>
                 <SelectItem value="SUPPLIER_PAYMENT">Supplier Disbursements</SelectItem>
+                <SelectItem value="SUPPLIER_REFUND_RECEIVED">Supplier Refunds Received</SelectItem>
                 <SelectItem value="EXPENSE">Operational Expenses</SelectItem>
               </SelectContent>
             </Select>
@@ -188,7 +196,8 @@ export function FinanceTransactionTable({
                 </TableRow>
               ) : (
                 transactions.map((txn) => {
-                  const isIncoming = txn.type === "CUSTOMER_PAYMENT";
+                  const isIncoming =
+                    txn.type === "CUSTOMER_PAYMENT" || txn.type === "SUPPLIER_REFUND_RECEIVED";
                   return (
                     <TableRow key={txn.id} className="hover:bg-muted/30">
                       <TableCell className="font-mono text-xs font-medium">

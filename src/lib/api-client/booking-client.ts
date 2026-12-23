@@ -10,6 +10,7 @@ ApiClientError,
 PaginatedResponse,
 SingleResponse,
 } from "./customer-client";
+import { CACHE_TTL, cachedFetchJson, invalidateApiCache } from "./request-cache";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
@@ -212,26 +213,36 @@ export const bookingClient = {
     if (params?.sortOrder) searchParams.set("sortOrder", params.sortOrder);
 
     const queryStr = searchParams.toString();
-    const res = await fetch(`/api/bookings${queryStr ? `?${queryStr}` : ""}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/bookings${queryStr ? `?${queryStr}` : ""}`;
+    return cachedFetchJson<PaginatedResponse<BookingWithRelations>>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<PaginatedResponse<BookingWithRelations>>(res);
+      },
     });
-
-    return handleResponse<PaginatedResponse<BookingWithRelations>>(res);
   },
 
   /**
    * Get single booking by ID
    */
   async getBooking(id: string): Promise<SingleResponse<BookingWithRelations>> {
-    const res = await fetch(`/api/bookings/${encodeURIComponent(id)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/bookings/${encodeURIComponent(id)}`;
+    return cachedFetchJson<SingleResponse<BookingWithRelations>>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<SingleResponse<BookingWithRelations>>(res);
+      },
     });
-
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
   },
 
   /**
@@ -244,7 +255,9 @@ export const bookingClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
+    const out = await handleResponse<SingleResponse<BookingWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard", "/api/finance"]);
+    return out;
   },
 
   /**

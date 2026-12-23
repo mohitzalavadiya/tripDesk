@@ -808,6 +808,16 @@ export const operationsService = {
     });
     if (!existing) throw new NotFoundError("HotelConfirmation");
 
+    if (
+      existing.status === ConfirmationStatus.CANCELLED &&
+      input.status !== undefined &&
+      input.status !== ConfirmationStatus.CANCELLED
+    ) {
+      throw new ValidationError(
+        "Cancelled hotel bookings are permanent and cannot be restored to another status."
+      );
+    }
+
     await this.checkNotFinalized(agencyId, tripOperationId);
 
     return prisma.$transaction(async (tx) => {
@@ -958,7 +968,7 @@ export const operationsService = {
         [DispatchStatus.CONFIRMED]: [DispatchStatus.ON_DUTY, DispatchStatus.CONFIRMED, DispatchStatus.ASSIGNED, DispatchStatus.CANCELLED],
         [DispatchStatus.ON_DUTY]: [DispatchStatus.COMPLETED, DispatchStatus.ON_DUTY, DispatchStatus.CANCELLED],
         [DispatchStatus.COMPLETED]: [], // terminal
-        [DispatchStatus.CANCELLED]: [DispatchStatus.PENDING, DispatchStatus.ASSIGNED, DispatchStatus.CONFIRMED],
+        [DispatchStatus.CANCELLED]: [], // terminal: permanent cancellation
       };
 
       const allowed = allowedTransitions[existing.status] || [];

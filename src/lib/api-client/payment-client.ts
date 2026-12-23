@@ -9,6 +9,7 @@ ApiClientError,
 PaginatedResponse,
 SingleResponse,
 } from "./customer-client";
+import { CACHE_TTL, cachedFetchJson, invalidateApiCache } from "./request-cache";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
@@ -67,26 +68,36 @@ export const paymentClient = {
     if (params?.sortOrder) searchParams.set("sortOrder", params.sortOrder);
 
     const queryStr = searchParams.toString();
-    const res = await fetch(`/api/payments${queryStr ? `?${queryStr}` : ""}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/payments${queryStr ? `?${queryStr}` : ""}`;
+    return cachedFetchJson<PaginatedResponse<PaymentWithRelations>>(url, {
+      ttlMs: CACHE_TTL.FINANCIAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<PaginatedResponse<PaymentWithRelations>>(res);
+      },
     });
-
-    return handleResponse<PaginatedResponse<PaymentWithRelations>>(res);
   },
 
   /**
    * Get single payment by ID
    */
   async getPayment(id: string): Promise<SingleResponse<PaymentWithRelations>> {
-    const res = await fetch(`/api/payments/${encodeURIComponent(id)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/payments/${encodeURIComponent(id)}`;
+    return cachedFetchJson<SingleResponse<PaymentWithRelations>>(url, {
+      ttlMs: CACHE_TTL.FINANCIAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<SingleResponse<PaymentWithRelations>>(res);
+      },
     });
-
-    return handleResponse<SingleResponse<PaymentWithRelations>>(res);
   },
 
   /**
@@ -98,6 +109,7 @@ export const paymentClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
+    invalidateApiCache(["/api/payments", "/api/finance", "/api/bookings", "/api/dashboard"]);
 
     return handleResponse<SingleResponse<PaymentWithRelations>>(res);
   },

@@ -146,8 +146,9 @@ export const tripCostingService = {
         supplierName = matchedRate.supplierName;
         seasonName = matchedRate.seasonName;
       } else {
-        // Fallback to manual trip assignment snapshot
-        if (nightlyRate > 0) {
+        // Fallback to manual trip assignment snapshot:
+        // ACCOMMODATION_V2 stores totalAmount as the already-aggregated entry total across all nights & rooms.
+        if (totalCost <= 0 && nightlyRate > 0) {
           totalCost = nightlyRate * rooms * diffDays;
         }
       }

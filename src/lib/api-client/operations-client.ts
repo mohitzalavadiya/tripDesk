@@ -54,6 +54,7 @@ ApiClientError,
 PaginatedResponse,
 SingleResponse,
 } from "./customer-client";
+import { CACHE_TTL, cachedFetchJson } from "./request-cache";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
@@ -276,13 +277,18 @@ export const operationsClient = {
     if (params?.sortOrder) searchParams.set("sortOrder", params.sortOrder);
 
     const queryStr = searchParams.toString();
-    const res = await fetch(`/api/operations${queryStr ? `?${queryStr}` : ""}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/operations${queryStr ? `?${queryStr}` : ""}`;
+    return cachedFetchJson<PaginatedResponse<OperationListItem>>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<PaginatedResponse<OperationListItem>>(res);
+      },
     });
-
-    return handleResponse<PaginatedResponse<OperationListItem>>(res);
   },
 
   /**
@@ -291,13 +297,18 @@ export const operationsClient = {
   async getOperation(
     id: string
   ): Promise<SingleResponse<OperationDetailWithRelations>> {
-    const res = await fetch(`/api/operations/${encodeURIComponent(id)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `/api/operations/${encodeURIComponent(id)}`;
+    return cachedFetchJson<SingleResponse<OperationDetailWithRelations>>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        return handleResponse<SingleResponse<OperationDetailWithRelations>>(res);
+      },
     });
-
-    return handleResponse<SingleResponse<OperationDetailWithRelations>>(res);
   },
 
   /**

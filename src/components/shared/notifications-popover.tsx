@@ -78,8 +78,11 @@ export function NotificationsPopover() {
   React.useEffect(() => {
     fetchNotifications();
 
-    // Periodic background refresh every 30 seconds
-    const interval = setInterval(fetchNotifications, 30000);
+    // Periodic background refresh every 30 seconds (skip when tab is hidden)
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchNotifications();
+    }, 30000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 

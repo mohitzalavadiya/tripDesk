@@ -2,6 +2,7 @@
 
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 import { useAuth } from "@/context/auth-context";
+import { invalidateApiCache } from "@/lib/api-client/request-cache";
 import { EditPayableDialog } from "@/components/finance/edit-payable-dialog";
 import { RecordSupplierPaymentDialog } from "@/components/finance/record-supplier-payment-dialog";
 import { ActivityDialogMode } from "@/components/operations/activity-confirmation-dialog";
@@ -23,6 +24,7 @@ import { PostTourReviewCard } from "@/components/operations/post-tour-review-car
 import { ReportDelayModal } from "@/components/operations/report-delay-modal";
 import { ResolveIssueDialog } from "@/components/operations/resolve-issue-dialog";
 import { ServiceReconciliationCard } from "@/components/operations/service-reconciliation-card";
+import { BookingCancellationSettlementSection, CancelServiceDialog } from "@/components/operations/service-cancellation-panel";
 import { TravelKitReadinessModal } from "@/components/operations/travel-kit-readiness-modal";
 import { VehicleDispatchCard } from "@/components/operations/vehicle-dispatch-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -120,6 +122,62 @@ export default function TripOperationsDetailPage() {
   // Payable & Payment modal states
   const [selectedPayableForEdit, setSelectedPayableForEdit] = React.useState<any | null>(null);
   const [isEditPayableOpen, setIsEditPayableOpen] = React.useState(false);
+  const [cancelServiceTarget, setCancelServiceTarget] = React.useState<{
+    serviceType: "HOTEL" | "VEHICLE";
+    serviceId: string;
+    serviceLabel: string;
+    supplierName?: string;
+    bookingRef?: string;
+    supplierPayableId?: string;
+    originalAmount?: number;
+    paidAmount?: number;
+    outstandingAmount?: number;
+    isLegacyBackfill?: boolean;
+  } | null>(null);
+  const [cancellationRefreshKey, setCancellationRefreshKey] = React.useState(0);
+  const [cancelledHotelIds, setCancelledHotelIds] = React.useState<Set<string>>(new Set());
+  const [cancelledVehicleIds, setCancelledVehicleIds] = React.useState<Set<string>>(new Set());
+  const [activeHotelCancellationMap, setActiveHotelCancellationMap] = React.useState<Record<string, string>>({});
+  const [activeVehicleCancellationMap, setActiveVehicleCancellationMap] = React.useState<Record<string, string>>({});
+  const [cancellationsList, setCancellationsList] = React.useState<any[]>([]);
+
+  React.useEffect(() => {
+    if (!operation?.id) return;
+    let active = true;
+    fetch(`/api/operations/${operation.id}/cancellations`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!active || !Array.isArray(json?.data)) return;
+        setCancellationsList(json.data);
+        const activeRows = json.data.filter((c: any) => !c.reinstatedAt);
+        setCancelledHotelIds(
+          new Set(
+            activeRows
+              .map((c: any) => c.hotelConfirmationId)
+              .filter(Boolean)
+          )
+        );
+        setCancelledVehicleIds(
+          new Set(
+            activeRows
+              .map((c: any) => c.vehicleDispatchId)
+              .filter(Boolean)
+          )
+        );
+        const hMap: Record<string, string> = {};
+        const vMap: Record<string, string> = {};
+        for (const c of activeRows) {
+          if (c.hotelConfirmationId && c.id) hMap[c.hotelConfirmationId] = c.id;
+          if (c.vehicleDispatchId && c.id) vMap[c.vehicleDispatchId] = c.id;
+        }
+        setActiveHotelCancellationMap(hMap);
+        setActiveVehicleCancellationMap(vMap);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [operation?.id, cancellationRefreshKey]);
   const [selectedPayableForPayment, setSelectedPayableForPayment] = React.useState<any | null>(null);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = React.useState(false);
   const [isAddOtherCostOpen, setIsAddOtherCostOpen] = React.useState(false);
@@ -801,54 +859,32 @@ export default function TripOperationsDetailPage() {
         {/* ─── TAB 2: ACCOMMODATIONS ──────────────────────────────────────── */}
         {activeTab === "accommodations" && (
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 shrink-0">
                 <Hotel className="h-4 w-4 text-indigo-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                   Hotel Confirmation Workflow ({operation.hotelConfirmations?.length || 0})
                 </h3>
               </div>
 
-              {/* Status Summary Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                <span className="bg-slate-100 font-bold px-2 py-0.5 rounded-full text-slate-700">
-                  Total: {operation.hotelConfirmations?.length || 0}
-                </span>
-                <span className="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-100">
-                  Confirmed: {operation.hotelConfirmations?.filter((h) => h.status === ConfirmationStatus.CONFIRMED).length || 0}
-                </span>
-                <span className="bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded-full border border-blue-100">
-                  Requested: {operation.hotelConfirmations?.filter((h) => h.status === ConfirmationStatus.REQUESTED).length || 0}
-                </span>
-                <span className="bg-amber-50 text-amber-700 font-bold px-2 py-0.5 rounded-full border border-amber-100">
-                  Pending: {operation.hotelConfirmations?.filter((h) => h.status === ConfirmationStatus.PENDING).length || 0}
-                </span>
-                {operation.hotelConfirmations?.some((h) => h.status === ConfirmationStatus.CANCELLED) && (
-                  <span className="bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded-full">
-                    Cancelled: {operation.hotelConfirmations?.filter((h) => h.status === ConfirmationStatus.CANCELLED).length || 0}
-                  </span>
-                )}
-              </div>
-            </div>
+              {/* Filter & Search Bar */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:max-w-xl">
+                <div className="relative flex-1 min-w-0">
+                  <Input
+                    placeholder="Search by hotel, city, or voucher #..."
+                    value={hotelSearch}
+                    onChange={(e) => setHotelSearch(e.target.value)}
+                    className="h-8.5 w-full text-xs"
+                  />
+                </div>
 
-            {/* Filter & Search Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-              <div className="relative w-full sm:w-72">
-                <Input
-                  placeholder="Search by hotel, city, or voucher #..."
-                  value={hotelSearch}
-                  onChange={(e) => setHotelSearch(e.target.value)}
-                  className="h-8.5 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Select
-                  value={hotelStatusFilter}
-                  onValueChange={(val) => setHotelStatusFilter(val || "ALL")}
-                >
-                  <SelectTrigger className="h-8.5 text-xs font-semibold w-full sm:w-40 bg-white">
-                    <SelectValue placeholder="Filter by status" />
+                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                  <Select
+                    value={hotelStatusFilter}
+                    onValueChange={(val) => setHotelStatusFilter(val || "ALL")}
+                  >
+                    <SelectTrigger className="h-8.5 text-xs font-semibold w-full sm:w-40 bg-white">
+                      <SelectValue placeholder="Filter by status" />
                   </SelectTrigger>
                   <SelectContent className="bg-white border-slate-200">
                     <SelectItem value="ALL">All Statuses</SelectItem>
@@ -873,6 +909,7 @@ export default function TripOperationsDetailPage() {
                     Reset
                   </Button>
                 )}
+              </div>
               </div>
             </div>
 
@@ -902,25 +939,89 @@ export default function TripOperationsDetailPage() {
                     const payable = (operation.supplierPayables || []).find(
                       (p) => p.serviceReferenceId === hotelConf.tripHotelId
                     );
+                    const effectiveHotelConf =
+                      cancelledHotelIds.has(hotelConf.id) && hotelConf.status !== ConfirmationStatus.CANCELLED
+                        ? { ...hotelConf, status: ConfirmationStatus.CANCELLED }
+                        : hotelConf;
                     return (
-                      <HotelConfirmationCard
-                        key={hotelConf.id}
-                        hotelConfirmation={hotelConf}
-                        isReadOnly={isReadOnly}
-                        onOpenDialog={(hotel, mode) => {
-                          setHotelForDialog(hotel);
-                          setHotelDialogMode(mode);
-                        }}
-                        payable={payable}
-                        onEditPayable={(p) => {
-                          setSelectedPayableForEdit(p);
-                          setIsEditPayableOpen(true);
-                        }}
-                        onRecordPayment={(p) => {
-                          setSelectedPayableForPayment(p);
-                          setIsRecordPaymentOpen(true);
-                        }}
-                      />
+                      <div key={hotelConf.id} className="space-y-2">
+                        <HotelConfirmationCard
+                          hotelConfirmation={effectiveHotelConf}
+                          isReadOnly={isReadOnly}
+                          onOpenDialog={(hotel, mode) => {
+                            if (hotel.status === "CANCELLED" && mode !== "CANCEL") {
+                              toast.error("Cancelled hotel bookings are permanent. Create a new booking instead.");
+                              return;
+                            }
+                            if (mode === "CANCEL") {
+                              const orig = Number(payable?.actualAmount ?? payable?.plannedAmount ?? 0);
+                              const paid = Number(payable?.paidAmount ?? 0);
+                              setCancelServiceTarget({
+                                serviceType: "HOTEL",
+                                serviceId: hotel.id,
+                                serviceLabel: hotel.tripHotel?.hotel?.name || "Hotel Booking",
+                                supplierName: payable?.supplier?.name || undefined,
+                                bookingRef: hotel.confirmationNumber || undefined,
+                                supplierPayableId: payable?.id,
+                                originalAmount: orig,
+                                paidAmount: paid,
+                                outstandingAmount: Math.max(0, orig - paid),
+                                isLegacyBackfill: hotel.status === "CANCELLED",
+                              });
+                              return;
+                            }
+                            setHotelForDialog(hotel);
+                            setHotelDialogMode(mode);
+                          }}
+                          payable={payable}
+                          onEditPayable={(p) => {
+                            setSelectedPayableForEdit(p);
+                            setIsEditPayableOpen(true);
+                          }}
+                          onRecordPayment={(p) => {
+                            setSelectedPayableForPayment(p);
+                            setIsRecordPaymentOpen(true);
+                          }}
+                        />
+                        {!isReadOnly && hotelConf.status === "CANCELLED" && !cancelledHotelIds.has(hotelConf.id) && (
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 border-red-200 text-xs text-red-700 hover:bg-red-50"
+                              onClick={() => {
+                                const orig = Number(payable?.actualAmount ?? payable?.plannedAmount ?? 0);
+                                const paid = Number(payable?.paidAmount ?? 0);
+                                setCancelServiceTarget({
+                                  serviceType: "HOTEL",
+                                  serviceId: hotelConf.id,
+                                  serviceLabel: hotelConf.tripHotel?.hotel?.name || "Hotel Booking",
+                                  supplierName: payable?.supplier?.name || undefined,
+                                  bookingRef: hotelConf.confirmationNumber || undefined,
+                                  supplierPayableId: payable?.id,
+                                  originalAmount: orig,
+                                  paidAmount: paid,
+                                  outstandingAmount: Math.max(0, orig - paid),
+                                  isLegacyBackfill: true,
+                                });
+                              }}
+                            >
+                              Record Cancellation Details
+                            </Button>
+                          </div>
+                        )}
+                        <BookingCancellationSettlementSection
+                          cancellation={
+                            cancellationsList.find((c) => c.hotelConfirmationId === hotelConf.id && !c.reinstatedAt) ??
+                            cancellationsList.find((c) => c.hotelConfirmationId === hotelConf.id)
+                          }
+                          payablePaidAmount={Number(payable?.paidAmount ?? 0)}
+                          onUpdated={() => {
+                            setCancellationRefreshKey((k) => k + 1);
+                            fetchOperationData(true);
+                          }}
+                        />
+                      </div>
                     );
                   })}
               </div>
@@ -1037,27 +1138,89 @@ export default function TripOperationsDetailPage() {
                     const payable = (operation.supplierPayables || []).find(
                       (p) => p.serviceReferenceId === dispatch.tripVehicleId
                     );
+                    const effectiveDispatch =
+                      cancelledVehicleIds.has(dispatch.id) && dispatch.status !== "CANCELLED"
+                        ? { ...dispatch, status: "CANCELLED" as any }
+                        : dispatch;
                     return (
-                      <VehicleDispatchCard
-                        key={dispatch.id}
-                        dispatch={dispatch}
-                        isReadOnly={isReadOnly}
-                        onAssignDriver={(d) => setSelectedDispatchForDriver(d)}
-                        onReportDelay={(d) => setSelectedDispatchForDelay(d)}
-                        onConfirmDispatch={handleConfirmDispatch}
-                        onStartDuty={handleStartDuty}
-                        onCompleteDuty={handleCompleteDuty}
-                        onCancelDispatch={handleCancelDispatch}
-                        payable={payable}
-                        onEditPayable={(p) => {
-                          setSelectedPayableForEdit(p);
-                          setIsEditPayableOpen(true);
-                        }}
-                        onRecordPayment={(p) => {
-                          setSelectedPayableForPayment(p);
-                          setIsRecordPaymentOpen(true);
-                        }}
-                      />
+                      <div key={dispatch.id} className="space-y-2">
+                        <VehicleDispatchCard
+                          dispatch={effectiveDispatch}
+                          isReadOnly={isReadOnly}
+                          onAssignDriver={(d) => setSelectedDispatchForDriver(d)}
+                          onReportDelay={(d) => setSelectedDispatchForDelay(d)}
+                          onConfirmDispatch={(d) => {
+                            if (d.status === "CANCELLED") {
+                              toast.error("Cancelled vehicle dispatches are permanent. Create a new booking instead.");
+                              return;
+                            }
+                            handleConfirmDispatch(d);
+                          }}
+                          onStartDuty={handleStartDuty}
+                          onCompleteDuty={handleCompleteDuty}
+                          onCancelDispatch={(d) => {
+                            const orig = Number(payable?.actualAmount ?? payable?.plannedAmount ?? 0);
+                            const paid = Number(payable?.paidAmount ?? 0);
+                            setCancelServiceTarget({
+                              serviceType: "VEHICLE",
+                              serviceId: d.id,
+                              serviceLabel: d.tripVehicle?.vehicleName || "Vehicle Dispatch",
+                              supplierName: payable?.supplier?.name || undefined,
+                              supplierPayableId: payable?.id,
+                              originalAmount: orig,
+                              paidAmount: paid,
+                              outstandingAmount: Math.max(0, orig - paid),
+                              isLegacyBackfill: d.status === "CANCELLED",
+                            });
+                          }}
+                          payable={payable}
+                          onEditPayable={(p) => {
+                            setSelectedPayableForEdit(p);
+                            setIsEditPayableOpen(true);
+                          }}
+                          onRecordPayment={(p) => {
+                            setSelectedPayableForPayment(p);
+                            setIsRecordPaymentOpen(true);
+                          }}
+                        />
+                        {!isReadOnly && dispatch.status === "CANCELLED" && !cancelledVehicleIds.has(dispatch.id) && (
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 border-red-200 text-xs text-red-700 hover:bg-red-50"
+                              onClick={() => {
+                                const orig = Number(payable?.actualAmount ?? payable?.plannedAmount ?? 0);
+                                const paid = Number(payable?.paidAmount ?? 0);
+                                setCancelServiceTarget({
+                                  serviceType: "VEHICLE",
+                                  serviceId: dispatch.id,
+                                  serviceLabel: dispatch.tripVehicle?.vehicleName || "Vehicle Dispatch",
+                                  supplierName: payable?.supplier?.name || undefined,
+                                  supplierPayableId: payable?.id,
+                                  originalAmount: orig,
+                                  paidAmount: paid,
+                                  outstandingAmount: Math.max(0, orig - paid),
+                                  isLegacyBackfill: true,
+                                });
+                              }}
+                            >
+                              Record Cancellation Details
+                            </Button>
+                          </div>
+                        )}
+                        <BookingCancellationSettlementSection
+                          cancellation={
+                            cancellationsList.find((c) => c.vehicleDispatchId === dispatch.id && !c.reinstatedAt) ??
+                            cancellationsList.find((c) => c.vehicleDispatchId === dispatch.id)
+                          }
+                          payablePaidAmount={Number(payable?.paidAmount ?? 0)}
+                          onUpdated={() => {
+                            setCancellationRefreshKey((k) => k + 1);
+                            fetchOperationData(true);
+                          }}
+                        />
+                      </div>
                     );
                   })}
               </div>
@@ -1514,6 +1677,27 @@ export default function TripOperationsDetailPage() {
         )}
       </div>
 
+      {cancelServiceTarget && (
+        <CancelServiceDialog
+          open={!!cancelServiceTarget}
+          onOpenChange={(o) => !o && setCancelServiceTarget(null)}
+          operationId={operation.id}
+          serviceType={cancelServiceTarget.serviceType}
+          serviceId={cancelServiceTarget.serviceId}
+          serviceLabel={cancelServiceTarget.serviceLabel}
+          supplierName={cancelServiceTarget.supplierName}
+          bookingRef={cancelServiceTarget.bookingRef}
+          supplierPayableId={cancelServiceTarget.supplierPayableId}
+          originalAmount={cancelServiceTarget.originalAmount}
+          paidAmount={cancelServiceTarget.paidAmount}
+          outstandingAmount={cancelServiceTarget.outstandingAmount}
+          isLegacyBackfill={cancelServiceTarget.isLegacyBackfill}
+          onSuccess={() => {
+            setCancellationRefreshKey((k) => k + 1);
+            fetchOperationData(true);
+          }}
+        />
+      )}
       {hotelForDialog && (
         <HotelConfirmationDialog
           operationId={operation.id}

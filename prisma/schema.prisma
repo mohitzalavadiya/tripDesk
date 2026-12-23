@@ -482,6 +482,7 @@ model User {
   platformChatMessages PlatformChatMessage[]
   staffPermissionProfile StaffPermissionProfile?
 
+
   @@index([agencyId])
   @@map("users")
 }
@@ -570,6 +571,7 @@ model Subscription {
   plan     SubscriptionPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
   payments SubscriptionPayment[]
 
+
   @@index([agencyId])
   @@index([status])
   @@map("subscriptions")
@@ -602,6 +604,7 @@ model SubscriptionPayment {
 
   agency       Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
 
   @@index([agencyId])
   @@index([subscriptionId])
@@ -652,6 +655,7 @@ model Customer {
   travelDocuments TravelDocument[]
   referrals       Referral[]
 
+
   @@index([agencyId])
   @@index([agencyId, customerNumber])
   @@index([agencyId, phone])
@@ -699,6 +703,7 @@ model Trip {
   travelDocuments  TravelDocument[]
 
   @@unique([agencyId, tripNumber])
+
   @@index([agencyId])
   @@index([customerId])
   @@index([agencyId, status])
@@ -756,6 +761,7 @@ model Destination {
   itineraryTemplates ItineraryTemplate[]
 
   @@unique([agencyId, name])
+
   @@index([agencyId])
   @@index([agencyId, status])
   @@map("destinations")
@@ -814,6 +820,7 @@ model Hotel {
   supplier      Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   tripHotels    TripHotel[]
   rateSheets    RateSheet[]
+
 
   @@index([agencyId])
   @@index([destinationId])
@@ -899,6 +906,7 @@ model ItineraryTemplate {
   agency      Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
 
+
   @@index([agencyId])
   @@index([agencyId, type])
   @@index([agencyId, destinationId])
@@ -927,6 +935,7 @@ model Vehicle {
   supplier          Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   tripVehicles      TripVehicle[]
   vehicleDispatches VehicleDispatch[]
+
 
   @@index([agencyId])
   @@index([supplierId])
@@ -996,6 +1005,7 @@ model Activity {
   supplier              Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   tripActivities        TripActivity[]
   activityConfirmations ActivityConfirmation[]
+
 
   @@index([agencyId])
   @@index([destinationId])
@@ -1104,6 +1114,7 @@ model Quotation {
 
   @@unique([id, agencyId])
   @@unique([agencyId, quotationNumber, version])
+
   @@index([agencyId])
   @@index([tripId])
   @@index([customerId])
@@ -1146,6 +1157,7 @@ model QuotationPackageOption {
 
   @@unique([quotationId, packageType])
   @@unique([id, quotationId, agencyId])
+
   @@index([agencyId])
   @@index([quotationId])
   @@map("quotation_package_options")
@@ -1290,6 +1302,7 @@ model Booking {
   referrals        Referral[]
 
   @@unique([agencyId, bookingNumber])
+
   @@index([agencyId])
   @@index([tripId])
   @@index([customerId])
@@ -1342,6 +1355,10 @@ model Payment {
   trip            Trip?           @relation(fields: [tripId], references: [id], onDelete: SetNull)
   travelDocuments TravelDocument[]
 
+  serviceCancellationId String?
+  serviceCancellation   ServiceCancellation? @relation(fields: [serviceCancellationId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, serviceCancellationId])
   @@index([agencyId])
   @@index([bookingId])
   @@index([invoiceId])
@@ -1411,6 +1428,7 @@ model Invoice {
 
   @@unique([agencyId, invoiceNumber])
   @@unique([agencyId, bookingId])
+
   @@index([agencyId])
   @@index([agencyId, status])
   @@index([bookingId])
@@ -1474,6 +1492,7 @@ model PublicShareLink {
   trip      Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
   quotation Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
 
+
   @@index([agencyId])
   @@index([tripId])
   @@index([tokenHash])
@@ -1532,6 +1551,7 @@ model Enquiry {
   bookings           Booking[]
 
   @@unique([agencyId, enquiryNumber])
+
   @@index([agencyId])
   @@index([customerId])
   @@index([convertedTripId])
@@ -1567,6 +1587,7 @@ model EnquiryFollowUp {
 
   agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
 
   @@index([agencyId])
   @@index([enquiryId])
@@ -1615,6 +1636,7 @@ model Supplier {
   payables           SupplierPayable[]
   payments           SupplierPayment[]
   travelDocuments    TravelDocument[]
+
 
   @@index([agencyId])
   @@index([agencyId, supplierCode])
@@ -1669,6 +1691,7 @@ model RateSheet {
   supplier           Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   hotel              Hotel?              @relation(fields: [hotelId], references: [id], onDelete: Cascade)
 
+
   @@index([agencyId])
   @@index([supplierId])
   @@index([hotelId])
@@ -1707,6 +1730,7 @@ model TripOperation {
   expenses              OperationalExpense[]
 
   @@unique([agencyId, tripId])
+
   @@index([agencyId])
   @@index([agencyId, status])
   @@index([agencyId, tripId])
@@ -1740,6 +1764,7 @@ model HotelConfirmation {
   tripHotel     TripHotel?    @relation(fields: [tripHotelId], references: [id], onDelete: SetNull)
   supplier      Supplier?     @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   travelDocuments TravelDocument[]
+
 
   @@index([agencyId])
   @@index([tripOperationId])
@@ -1777,6 +1802,7 @@ model VehicleDispatch {
   vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   travelDocuments TravelDocument[]
 
+
   @@index([agencyId])
   @@index([tripOperationId])
   @@index([agencyId, tripOperationId])
@@ -1809,6 +1835,7 @@ model ActivityConfirmation {
   activity      Activity?     @relation(fields: [activityId], references: [id], onDelete: SetNull)
   travelDocuments TravelDocument[]
 
+
   @@index([agencyId])
   @@index([tripOperationId])
   @@index([agencyId, tripOperationId])
@@ -1839,6 +1866,7 @@ model OperationalIssue {
   agency        Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   tripOperation TripOperation @relation(fields: [tripOperationId], references: [id], onDelete: Cascade)
 
+
   @@index([agencyId])
   @@index([tripOperationId])
   @@index([agencyId, tripOperationId])
@@ -1863,6 +1891,7 @@ model OperationEvent {
 
   agency        Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   tripOperation TripOperation @relation(fields: [tripOperationId], references: [id], onDelete: Cascade)
+
 
   @@index([agencyId])
   @@index([tripOperationId])
@@ -1907,6 +1936,7 @@ model SupplierPayable {
   trip          Trip?             @relation(fields: [tripId], references: [id], onDelete: SetNull)
   payments      SupplierPayment[]
 
+
   @@index([agencyId])
   @@index([supplierId])
   @@index([bookingId])
@@ -1946,6 +1976,7 @@ model SupplierPayment {
   payable  SupplierPayable? @relation(fields: [payableId], references: [id], onDelete: SetNull)
   booking  Booking?         @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
+
   @@index([agencyId])
   @@index([supplierId])
   @@index([payableId])
@@ -1983,6 +2014,7 @@ model OperationalExpense {
   tripOperation TripOperation? @relation(fields: [tripOperationId], references: [id], onDelete: SetNull)
   trip          Trip?          @relation(fields: [tripId], references: [id], onDelete: SetNull)
   booking       Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
 
   @@index([agencyId])
   @@index([tripOperationId])
@@ -2025,6 +2057,7 @@ model CustomerFeedback {
   trip     Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
   booking  Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
+
   @@index([agencyId])
   @@index([customerId])
   @@index([tripId])
@@ -2056,6 +2089,7 @@ model Referral {
   convertedBooking Booking?  @relation(fields: [convertedBookingId], references: [id], onDelete: SetNull)
 
   @@unique([agencyId, referralCode])
+
   @@index([agencyId])
   @@index([referrerCustomerId])
   @@index([status])
@@ -2103,6 +2137,7 @@ model CustomerNotification {
   enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
 
   @@unique([agencyId, idempotencyKey])
+
   @@index([agencyId])
   @@index([customerId])
   @@index([tripId])
@@ -2139,6 +2174,7 @@ model CustomerNotificationPreference {
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@unique([agencyId, customerId])
+
   @@index([agencyId])
   @@index([customerId])
   @@map("customer_notification_preferences")
@@ -2223,6 +2259,7 @@ model TravelDocument {
   supersededBy           TravelDocument[]      @relation("DocumentVersionChain")
 
   @@unique([agencyId, documentNumber, version])
+
   @@index([agencyId])
   @@index([bookingId])
   @@index([tripId])
@@ -2255,6 +2292,7 @@ model PlatformAuditLog {
 
   @@index([actorUserId])
   @@index([action])
+
   @@index([agencyId])
   @@index([createdAt])
   @@index([entityType, entityId])
@@ -2406,6 +2444,7 @@ model PlatformChatConversation {
   agency                Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   messages              PlatformChatMessage[]
 
+
   @@index([agencyId])
   @@index([lastMessageAt])
   @@map("platform_chat_conversations")
@@ -2512,3 +2551,136 @@ model AgencyAuditLog {
 
 
 
+
+// ---------------------------------------------------------------------
+// CANCELLATION & SETTLEMENT (OPTION A)
+// ---------------------------------------------------------------------
+
+enum CancellationServiceType {
+  HOTEL
+  VEHICLE
+}
+enum ServiceCancellationRefundMethod {
+  CASH_BANK
+  SUPPLIER_CREDIT
+  NO_REFUND
+}
+
+enum SupplierRefundReceiptMethod {
+  CASH_BANK
+  SUPPLIER_CREDIT
+}
+
+enum SupplierRefundStatus {
+  PENDING
+  PARTIAL
+  RECEIVED
+  REJECTED
+  NO_REFUND
+}
+
+enum CustomerRefundStatus {
+  NONE
+  PENDING
+  PARTIAL
+  COMPLETED
+}
+
+enum SupplierPayableAdjustmentType {
+  WAIVER
+}
+
+model ServiceCancellation {
+  id                         String                          @id @default(cuid())
+  agencyId                   String
+  tripOperationId            String
+  serviceType                CancellationServiceType
+  hotelConfirmationId        String?
+  vehicleDispatchId          String?
+  supplierPayableId          String?
+  supplierId                 String?
+  originalAmount             Decimal                         @default(0) @db.Decimal(12, 2)
+  cancellationPenalty        Decimal                         @default(0) @db.Decimal(12, 2)
+  expectedRefund             Decimal                         @default(0) @db.Decimal(12, 2)
+  refundMethod               ServiceCancellationRefundMethod @default(NO_REFUND)
+  refundStatus               SupplierRefundStatus            @default(NO_REFUND)
+  customerCancellationCharge Decimal                         @default(0) @db.Decimal(12, 2)
+  customerRefundApproved     Decimal                         @default(0) @db.Decimal(12, 2)
+  customerRefundStatus       CustomerRefundStatus            @default(NONE)
+  reason                     String
+  cancellationRef            String?
+  cancelledAt                DateTime                        @default(now())
+  reinstatedAt               DateTime?
+  reinstatedBy               String?
+  reinstatementReason        String?
+  notes                      String?
+  createdBy                  String?
+  updatedBy                  String?
+  createdAt                  DateTime                        @default(now())
+  updatedAt                  DateTime                        @updatedAt
+
+  refundReceipts             SupplierRefundReceipt[]
+  payableAdjustments         SupplierPayableAdjustment[]
+  customerPayments           Payment[]
+
+  @@index([agencyId, hotelConfirmationId])
+  @@index([agencyId, vehicleDispatchId])
+  @@index([agencyId, tripOperationId])
+  @@map("service_cancellations")
+}
+
+model SupplierRefundReceipt {
+  id                    String                      @id @default(cuid())
+  agencyId              String
+  serviceCancellationId String
+  supplierId            String?
+  amount                Decimal                     @db.Decimal(12, 2)
+  method                SupplierRefundReceiptMethod
+  referenceNumber       String
+  overRefundReason      String?
+  receivedAt            DateTime                    @default(now())
+  notes                 String?
+  createdBy             String?
+  createdAt             DateTime                    @default(now())
+
+  serviceCancellation   ServiceCancellation         @relation(fields: [serviceCancellationId], references: [id], onDelete: Cascade)
+  creditApplications    SupplierCreditApplication[]
+
+  @@unique([agencyId, referenceNumber])
+  @@index([agencyId, serviceCancellationId])
+  @@map("supplier_refund_receipts")
+}
+
+model SupplierCreditApplication {
+  id                      String                @id @default(cuid())
+  agencyId                String
+  supplierRefundReceiptId String
+  targetPayableId         String
+  amount                  Decimal               @db.Decimal(12, 2)
+  appliedAt               DateTime              @default(now())
+  notes                   String?
+  createdBy               String?
+
+  supplierRefundReceipt   SupplierRefundReceipt @relation(fields: [supplierRefundReceiptId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, supplierRefundReceiptId])
+  @@index([agencyId, targetPayableId])
+  @@map("supplier_credit_applications")
+}
+
+model SupplierPayableAdjustment {
+  id                    String                        @id @default(cuid())
+  agencyId              String
+  supplierPayableId     String
+  serviceCancellationId String?
+  adjustmentType        SupplierPayableAdjustmentType @default(WAIVER)
+  amount                Decimal                       @db.Decimal(12, 2)
+  reason                String
+  adjustedBy            String?
+  adjustedAt            DateTime                      @default(now())
+
+  serviceCancellation   ServiceCancellation?          @relation(fields: [serviceCancellationId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, supplierPayableId])
+  @@map("supplier_payable_adjustments")
+}

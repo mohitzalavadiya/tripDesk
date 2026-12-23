@@ -548,17 +548,11 @@ export function VehicleDispatchCard({
             </span>
           )}
 
-          {/* CANCELLED ACTIONS */}
+          {/* CANCELLED ACTIONS (Permanent) */}
           {status === DispatchStatus.CANCELLED && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isReadOnly}
-              onClick={() => onAssignDriver(dispatch)}
-              className="text-xs font-bold h-8 px-3 text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              Re-assign / Re-instate
-            </Button>
+            <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1">
+              Cancelled (Permanent)
+            </span>
           )}
         </div>
       </div>

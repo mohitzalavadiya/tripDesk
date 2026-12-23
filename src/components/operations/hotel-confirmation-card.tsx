@@ -515,17 +515,11 @@ export function HotelConfirmationCard({
             </>
           )}
 
-          {/* CANCELLED ACTIONS */}
+          {/* CANCELLED ACTIONS (Permanent) */}
           {status === ConfirmationStatus.CANCELLED && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isReadOnly}
-              onClick={() => onOpenDialog(hotelConfirmation, "CONFIRM")}
-              className="text-xs font-bold h-8 px-3 text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Re-instate / Confirm
-            </Button>
+            <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1">
+              Cancelled (Permanent)
+            </span>
           )}
         </div>
       </div>

@@ -162,8 +162,14 @@ Production smoke test -->
 
 phase 2
 check responsive
-Add fix amout markup
 need to add option for Hotel in trip
+Cancellation & Settlement architecture
+
+CRM Follow-ups & Callbacks UI
+Register New Customer UI
+check show key insted of value
+Add fix amout markup
+fix gst and amt issue
 fix role feature
 fix number field
 Payment Terms & Milestone Schedule

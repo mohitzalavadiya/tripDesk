@@ -28,6 +28,25 @@ interface RefreshedSessionEntry {
 }
 
 const AUTH_COOKIE_PATTERN = /^sb-.*-auth-token(?:\.\d+)?$/;
+
+export function getProjectRefFromUrl(supabaseUrl?: string): string | null {
+  if (!supabaseUrl) return null;
+  try {
+    const hostname = new URL(supabaseUrl).hostname;
+    const ref = hostname.split(".")[0];
+    return ref || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isProjectAuthCookie(name: string, supabaseUrl?: string): boolean {
+  const ref = getProjectRefFromUrl(supabaseUrl ?? process.env.NEXT_PUBLIC_SUPABASE_URL);
+  if (ref) {
+    return name === `sb-${ref}-auth-token` || name.startsWith(`sb-${ref}-auth-token.`);
+  }
+  return AUTH_COOKIE_PATTERN.test(name);
+}
 const REFRESH_CONCURRENCY_WINDOW_MS = 15_000;
 const NEAR_EXPIRY_WINDOW_MS = 110_000;
 const MAX_REFRESH_CACHE_ENTRIES = 500;
@@ -202,7 +221,7 @@ export async function updateSession(
 
   const incomingAuthCookies = request.cookies
     .getAll()
-    .filter((c) => AUTH_COOKIE_PATTERN.test(c.name));
+    .filter((c) => isProjectAuthCookie(c.name));
   const fingerprint = await computeAuthFingerprint(incomingAuthCookies);
 
   if (isLogoutRoute && fingerprint) {
@@ -287,7 +306,7 @@ export async function updateSession(
           !invalidatedDuringRefresh &&
           Boolean(user) &&
           Array.from(capturedCookies.values()).some(
-            (c) => AUTH_COOKIE_PATTERN.test(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
+            (c) => isProjectAuthCookie(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
           );
 
         if (hasValidRotatedCookies) {
@@ -315,7 +334,7 @@ export async function updateSession(
         !invalidatedDuringGet &&
         Boolean(user) &&
         Array.from(capturedCookies.values()).some(
-          (c) => AUTH_COOKIE_PATTERN.test(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
+          (c) => isProjectAuthCookie(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
         );
       if (hasValidRotatedCookies) {
         refreshedSessionCache.set(fingerprint, {
@@ -334,10 +353,10 @@ export async function updateSession(
     fingerprint &&
     (!user ||
       (Array.from(capturedCookies.values()).some(
-        (c) => AUTH_COOKIE_PATTERN.test(c.name) && (!c.value || c.options?.maxAge === 0)
+        (c) => isProjectAuthCookie(c.name) && (!c.value || c.options?.maxAge === 0)
       ) &&
         !Array.from(capturedCookies.values()).some(
-          (c) => AUTH_COOKIE_PATTERN.test(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
+          (c) => isProjectAuthCookie(c.name) && Boolean(c.value) && c.options?.maxAge !== 0
         )))
   ) {
     refreshedSessionCache.delete(fingerprint);

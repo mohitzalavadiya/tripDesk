@@ -33,6 +33,7 @@ ApiClientError,
 PaginatedResponse,
 SingleResponse,
 } from "./customer-client";
+import { CACHE_TTL, cachedFetchJson, invalidateApiCache } from "./request-cache";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
@@ -71,11 +72,17 @@ export const financeClient = {
     if (filters?.supplierId) params.set("supplierId", filters.supplierId);
 
     const qs = params.toString() ? `?${params.toString()}` : "";
-    const res = await fetch(`/api/finance/summary${qs}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
+    const url = `/api/finance/summary${qs}`;
+    return cachedFetchJson<SingleResponse<FinanceDashboardResult>>(url, {
+      ttlMs: CACHE_TTL.FINANCIAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        return handleResponse<SingleResponse<FinanceDashboardResult>>(res);
+      },
     });
-    return handleResponse<SingleResponse<FinanceDashboardResult>>(res);
   },
 
   /**
@@ -96,11 +103,17 @@ export const financeClient = {
     if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
 
     const qs = params.toString() ? `?${params.toString()}` : "";
-    const res = await fetch(`/api/finance/transactions${qs}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
+    const url = `/api/finance/transactions${qs}`;
+    return cachedFetchJson<PaginatedResponse<UnifiedTransactionItem>>(url, {
+      ttlMs: CACHE_TTL.FINANCIAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        return handleResponse<PaginatedResponse<UnifiedTransactionItem>>(res);
+      },
     });
-    return handleResponse<PaginatedResponse<UnifiedTransactionItem>>(res);
   },
 
   /**
@@ -114,7 +127,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<Payment>>(res);
+    const out = await handleResponse<SingleResponse<Payment>>(res);
+    invalidateApiCache(["/api/finance", "/api/payments", "/api/bookings", "/api/dashboard"]);
+    return out;
   },
 
   /**
@@ -129,7 +144,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<Payment>>(res);
+    const out = await handleResponse<SingleResponse<Payment>>(res);
+    invalidateApiCache(["/api/finance", "/api/payments", "/api/bookings", "/api/dashboard"]);
+    return out;
   },
 
   /**

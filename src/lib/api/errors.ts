@@ -206,7 +206,11 @@ export function handleApiError(error: unknown): NextResponse {
   }
 
   // 4. Unexpected / Unknown Server Error (Safe fallback)
-  logger.error("Unhandled Internal API Error", error);
+  const requestId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `req_${Date.now().toString(36)}`;
+  logger.error("Unhandled Internal API Error", { requestId, error });
 
   return NextResponse.json(
     {
@@ -214,6 +218,7 @@ export function handleApiError(error: unknown): NextResponse {
       error: {
         code: "INTERNAL_ERROR",
         message: "An unexpected error occurred while processing your request. Please try again later.",
+        requestId,
       },
     },
     { status: 500 }
