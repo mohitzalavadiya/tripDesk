@@ -35,7 +35,6 @@ import * as React from "react";
 import { toast } from "sonner";
 
 function NewRateSheetForm() {
-  const router = useRouter();
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("RATE_SHEETS", "create"))) {
@@ -49,6 +48,11 @@ function NewRateSheetForm() {
       </div>
     );
   }
+  return <NewRateSheetFormInner />;
+}
+
+function NewRateSheetFormInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedSupplier = searchParams.get("supplierId") || "";
   const preselectedHotel = searchParams.get("hotelId") || "";

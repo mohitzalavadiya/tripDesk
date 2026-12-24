@@ -117,6 +117,10 @@ export default function FollowUpsPage() {
       </div>
     );
   }
+  return <FollowUpsPageInner />;
+}
+
+function FollowUpsPageInner() {
 
   return <FollowUpsPageContent />;
 }

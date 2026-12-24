@@ -125,6 +125,10 @@ export default function QuotationsPage() {
       </div>
     );
   }
+  return <QuotationsPageInner />;
+}
+
+function QuotationsPageInner() {
 
   return <QuotationsPageContent />;
 }

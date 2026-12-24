@@ -118,6 +118,10 @@ export default function TripDetailPage() {
       </div>
     );
   }
+  return <TripDetailPageInner />;
+}
+
+function TripDetailPageInner() {
 
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
   const canViewCosting = isAgencyOwner || (isAgencyStaff && hasStaffPermission("TRIP_COSTING", "view"));

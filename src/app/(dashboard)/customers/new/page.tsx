@@ -68,6 +68,10 @@ export default function NewCustomerPage() {
       </div>
     );
   }
+  return <NewCustomerPageInner />;
+}
+
+function NewCustomerPageInner() {
 
   return <NewCustomerPageContent />;
 }

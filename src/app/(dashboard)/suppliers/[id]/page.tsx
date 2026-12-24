@@ -89,7 +89,6 @@ function getGradient(name: string) {
 }
 
 export default function SupplierDetailPage() {
-  const router = useRouter();
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("SUPPLIERS", "view"))) {
@@ -103,6 +102,12 @@ export default function SupplierDetailPage() {
       </div>
     );
   }
+  return <SupplierDetailPageInner />;
+}
+
+function SupplierDetailPageInner() {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const router = useRouter();
   const params = useParams();
   const id = params.id as string;
 

@@ -97,6 +97,10 @@ export default function DocumentCenterPage() {
       </div>
     );
   }
+  return <DocumentCenterPageInner />;
+}
+
+function DocumentCenterPageInner() {
 
   const [loading, setLoading] = React.useState(true);
   const [documents, setDocuments] = React.useState<DocumentItem[]>([]);

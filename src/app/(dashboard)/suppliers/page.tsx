@@ -74,7 +74,6 @@ function getGradient(name: string) {
 }
 
 export default function SuppliersPage() {
-  const router = useRouter();
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("SUPPLIERS", "view"))) {
@@ -88,6 +87,11 @@ export default function SuppliersPage() {
       </div>
     );
   }
+  return <SuppliersPageInner />;
+}
+
+function SuppliersPageInner() {
+  const router = useRouter();
 
   // Data states
   const [suppliers, setSuppliers] = React.useState<SupplierWithCounts[]>([]);

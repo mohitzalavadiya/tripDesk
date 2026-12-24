@@ -205,6 +205,10 @@ export default function TripsPage() {
       </div>
     );
   }
+  return <TripsPageInner />;
+}
+
+function TripsPageInner() {
 
   const router = useRouter();
   const { canCreate, overview, isReadOnly: subReadOnly, readOnlyReason } = useSubscription();

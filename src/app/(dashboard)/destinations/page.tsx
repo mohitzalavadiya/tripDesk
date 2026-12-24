@@ -71,6 +71,10 @@ export default function DestinationsPage() {
       </div>
     );
   }
+  return <DestinationsPageInner />;
+}
+
+function DestinationsPageInner() {
 
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
 

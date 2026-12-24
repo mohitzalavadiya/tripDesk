@@ -74,6 +74,10 @@ export default function HotelsPage() {
       </div>
     );
   }
+  return <HotelsPageInner />;
+}
+
+function HotelsPageInner() {
 
   const router = useRouter();
   const { isReadOnly: subReadOnly, readOnlyReason } = useSubscription();

@@ -114,6 +114,10 @@ export default function EnquiriesPage() {
       </div>
     );
   }
+  return <EnquiriesPageInner />;
+}
+
+function EnquiriesPageInner() {
 
   return <EnquiriesPageContent />;
 }

@@ -31,7 +31,6 @@ import * as React from "react";
 import { toast } from "sonner";
 
 export default function NewSupplierPage() {
-  const router = useRouter();
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("SUPPLIERS", "create"))) {
@@ -45,6 +44,11 @@ export default function NewSupplierPage() {
       </div>
     );
   }
+  return <NewSupplierPageInner />;
+}
+
+function NewSupplierPageInner() {
+  const router = useRouter();
 
   // Form states
   const [name, setName] = React.useState("");

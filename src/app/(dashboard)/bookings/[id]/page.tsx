@@ -168,6 +168,10 @@ export default function BookingDetailPage() {
       </div>
     );
   }
+  return <BookingDetailPageInner />;
+}
+
+function BookingDetailPageInner() {
 
   return <BookingDetailPageContent />;
 }

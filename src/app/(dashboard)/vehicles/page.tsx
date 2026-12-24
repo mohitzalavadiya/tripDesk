@@ -61,6 +61,10 @@ export default function VehiclesPage() {
       </div>
     );
   }
+  return <VehiclesPageInner />;
+}
+
+function VehiclesPageInner() {
 
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
