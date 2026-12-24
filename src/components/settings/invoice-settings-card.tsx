@@ -92,8 +92,8 @@ export function InvoiceSettingsCard({ isOwner, isReadOnly = false }: InvoiceSett
           ? `Invoice base prefix updated to ${json.data.prefix}.`
           : "Invoice prefix reset to default (INV)."
       );
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to update invoice settings.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update invoice settings.");
     } finally {
       setSaving(false);
     }

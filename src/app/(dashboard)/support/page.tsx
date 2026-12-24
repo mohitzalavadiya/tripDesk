@@ -36,6 +36,10 @@ export default function SupportPage() {
       </div>
     );
   }
+  return <SupportPageInner />;
+}
+
+function SupportPageInner() {
 
   return <SupportPageContent />;
 }

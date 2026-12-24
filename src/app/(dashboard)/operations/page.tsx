@@ -55,6 +55,10 @@ export default function OperationsDashboardPage() {
       </div>
     );
   }
+  return <OperationsDashboardPageInner />;
+}
+
+function OperationsDashboardPageInner() {
 
   const router = useRouter();
 

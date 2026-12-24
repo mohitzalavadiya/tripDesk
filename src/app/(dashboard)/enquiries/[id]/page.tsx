@@ -102,6 +102,10 @@ export default function EnquiryDetailPage() {
       </div>
     );
   }
+  return <EnquiryDetailPageInner />;
+}
+
+function EnquiryDetailPageInner() {
 
   return <EnquiryDetailPageContent />;
 }

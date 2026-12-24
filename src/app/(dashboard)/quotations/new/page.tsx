@@ -47,6 +47,10 @@ export default function NewQuotationPage() {
       </div>
     );
   }
+  return <NewQuotationPageInner />;
+}
+
+function NewQuotationPageInner() {
 
   return <NewQuotationPageContent />;
 }

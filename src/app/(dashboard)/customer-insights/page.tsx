@@ -41,6 +41,10 @@ export default function CustomerInsightsPage() {
       </div>
     );
   }
+  return <CustomerInsightsPageInner />;
+}
+
+function CustomerInsightsPageInner() {
 
   const router = useRouter();
   const { isFeatureAllowed, loading: subLoading } = useSubscription();

@@ -53,6 +53,10 @@ export default function NewHotelPage() {
       </div>
     );
   }
+  return <NewHotelPageInner />;
+}
+
+function NewHotelPageInner() {
 
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();

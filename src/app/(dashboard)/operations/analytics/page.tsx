@@ -55,6 +55,11 @@ export default function OperationsAnalyticsPage() {
       </div>
     );
   }
+  return <OperationsAnalyticsPageInner />;
+}
+
+function OperationsAnalyticsPageInner() {
+  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   const router = useRouter();
   const searchParams = useSearchParams();

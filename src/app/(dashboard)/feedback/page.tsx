@@ -54,6 +54,10 @@ export default function FeedbackAndReviewsPage() {
       </div>
     );
   }
+  return <FeedbackAndReviewsPageInner />;
+}
+
+function FeedbackAndReviewsPageInner() {
 
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
   const canManageSettings = isAgencyOwner || (isAgencyStaff && hasStaffPermission("FEEDBACK", "update"));

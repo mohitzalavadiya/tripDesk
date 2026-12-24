@@ -75,6 +75,10 @@ export default function NewTripPage() {
       </div>
     );
   }
+  return <NewTripPageInner />;
+}
+
+function NewTripPageInner() {
 
   return (
     <React.Suspense

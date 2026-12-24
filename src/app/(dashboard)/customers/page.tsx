@@ -92,6 +92,10 @@ export default function CustomersPage() {
       </div>
     );
   }
+  return <CustomersPageInner />;
+}
+
+function CustomersPageInner() {
 
   return <CustomersPageContent />;
 }

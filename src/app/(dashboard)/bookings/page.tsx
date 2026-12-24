@@ -81,6 +81,10 @@ export default function BookingsDashboardPage() {
       </div>
     );
   }
+  return <BookingsDashboardPageInner />;
+}
+
+function BookingsDashboardPageInner() {
 
   return <BookingsDashboardPageContent />;
 }

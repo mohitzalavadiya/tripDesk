@@ -72,23 +72,27 @@ export function PlatformAnnouncementBanner() {
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(DISMISS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setDismissedKeys(new Set(parsed));
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
     let active = true;
     (async () => {
+      let initialDismissed = new Set<string>();
+      try {
+        const raw = localStorage.getItem(DISMISS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) initialDismissed = new Set(parsed);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
       try {
         const res = await fetch("/api/agency/announcements");
         const json = await res.json();
-        if (active && res.ok && json.success && Array.isArray(json.data?.announcements)) {
-          setItems(json.data.announcements);
+        if (active) {
+          setDismissedKeys(initialDismissed);
+          if (res.ok && json.success && Array.isArray(json.data?.announcements)) {
+            setItems(json.data.announcements);
+          }
         }
       } catch {
         // Fail silently

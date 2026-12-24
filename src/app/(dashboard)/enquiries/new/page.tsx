@@ -134,6 +134,10 @@ export default function NewEnquiryPage() {
       </div>
     );
   }
+  return <NewEnquiryPageInner />;
+}
+
+function NewEnquiryPageInner() {
 
   return (
     <React.Suspense

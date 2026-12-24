@@ -47,7 +47,6 @@ import * as React from "react";
 import { toast } from "sonner";
 
 export default function RateSheetDetailPage() {
-  const router = useRouter();
   const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (!isAgencyOwner && (!isAgencyStaff || !hasStaffPermission("RATE_SHEETS", "view"))) {
@@ -61,6 +60,11 @@ export default function RateSheetDetailPage() {
       </div>
     );
   }
+  return <RateSheetDetailPageInner />;
+}
+
+function RateSheetDetailPageInner() {
+  const router = useRouter();
   const params = useParams();
   const id = params.id as string;
 

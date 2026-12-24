@@ -61,6 +61,10 @@ export default function ActivitiesPage() {
       </div>
     );
   }
+  return <ActivitiesPageInner />;
+}
+
+function ActivitiesPageInner() {
 
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();

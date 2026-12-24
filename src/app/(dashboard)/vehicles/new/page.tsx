@@ -53,6 +53,10 @@ export default function NewVehiclePage() {
       </div>
     );
   }
+  return <NewVehiclePageInner />;
+}
+
+function NewVehiclePageInner() {
 
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();

@@ -145,6 +145,10 @@ export default function CommunicationsPage() {
       </div>
     );
   }
+  return <CommunicationsPageInner />;
+}
+
+function CommunicationsPageInner() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
