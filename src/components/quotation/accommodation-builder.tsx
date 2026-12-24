@@ -297,7 +297,15 @@ export function AccommodationBuilder({
   // Entry Form State
   const [selectedHotel, setSelectedHotel] = React.useState<HotelOption | null>(null);
   const [roomType, setRoomType] = React.useState("Deluxe Room");
+  const [roomTypeTouched, setRoomTypeTouched] = React.useState(false);
+  const [customRoomTypeMode, setCustomRoomTypeMode] = React.useState(false);
+  const [hotelRoomTypes, setHotelRoomTypes] = React.useState<string[]>([]);
+  const [hotelRateCombinations, setHotelRateCombinations] = React.useState<
+    Array<{ roomType: string | null; mealPlan: string | null }>
+  >([]);
+  const [loadingRoomTypes, setLoadingRoomTypes] = React.useState(false);
   const [mealPlan, setMealPlan] = React.useState("CP");
+  const [mealPlanTouched, setMealPlanTouched] = React.useState(false);
   const [paxPerRoom, setPaxPerRoom] = React.useState(2);
   const [rooms, setRooms] = React.useState(1);
   const [awebCount, setAwebCount] = React.useState(0);
@@ -307,6 +315,10 @@ export function AccommodationBuilder({
   const [nights, setNights] = React.useState<NightPriceRecord[]>([]);
   const [inclusions, setInclusions] = React.useState<SpecialHotelInclusion[]>([]);
   const [lookingUpRate, setLookingUpRate] = React.useState(false);
+  const [lookupNotice, setLookupNotice] = React.useState<{
+    type: "info" | "success" | "error";
+    message: string;
+  } | null>(null);
 
   // Delete confirmation
   const [deleteTargetId, setDeleteTargetId] = React.useState<string | null>(null);
@@ -378,8 +390,90 @@ export function AccommodationBuilder({
     };
   }, [hotelDropdownOpen]);
 
+  // Load non-financial RateSheet room types & meal plan options for the selected hotel
+  React.useEffect(() => {
+    if (!dialogOpen || !selectedHotel?.id) {
+      setHotelRoomTypes([]);
+      setHotelRateCombinations([]);
+      setLoadingRoomTypes(false);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadOptions() {
+      setLoadingRoomTypes(true);
+      try {
+        const res = await fetch(
+          `/api/rate-sheets/options?inventoryId=${encodeURIComponent(selectedHotel!.id)}`
+        );
+        if (!res.ok) {
+          if (!cancelled) {
+            setHotelRoomTypes([]);
+            setHotelRateCombinations([]);
+          }
+          return;
+        }
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+
+        const fetchedRoomTypes: string[] = Array.isArray(json.data?.roomTypes)
+          ? json.data.roomTypes
+          : [];
+        const fetchedCombos: Array<{ roomType: string | null; mealPlan: string | null }> =
+          Array.isArray(json.data?.combinations) ? json.data.combinations : [];
+
+        setHotelRoomTypes(fetchedRoomTypes);
+        setHotelRateCombinations(fetchedCombos);
+
+        if (!roomTypeTouched) {
+          if (fetchedRoomTypes.length > 0) {
+            const firstRoom = fetchedRoomTypes[0];
+            setRoomType(firstRoom);
+            setCustomRoomTypeMode(false);
+            if (!mealPlanTouched) {
+              const matchingMeals = fetchedCombos
+                .filter((c) => c.roomType?.toLowerCase() === firstRoom.toLowerCase() && c.mealPlan)
+                .map((c) => c.mealPlan as string);
+              if (matchingMeals.length > 0 && !matchingMeals.includes(mealPlan)) {
+                setMealPlan(matchingMeals[0]);
+              }
+            }
+          } else {
+            setRoomType("Deluxe Room");
+            setCustomRoomTypeMode(false);
+          }
+        } else if (fetchedRoomTypes.length > 0) {
+          const trimmedCurrent = roomType.trim().toLowerCase();
+          const exactOption = fetchedRoomTypes.find(
+            (rt) => rt.trim().toLowerCase() === trimmedCurrent
+          );
+          if (exactOption) {
+            setCustomRoomTypeMode(false);
+          } else {
+            // Preserve legacy/custom value (e.g. "Deluxe Room") without rewriting it
+            setCustomRoomTypeMode(true);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setHotelRoomTypes([]);
+          setHotelRateCombinations([]);
+        }
+      } finally {
+        if (!cancelled) setLoadingRoomTypes(false);
+      }
+    }
+
+    loadOptions();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialogOpen, selectedHotel?.id]);
+
   const openNewEntry = (preselectNightNumbers?: number[], template?: AccommodationEntryConfig) => {
     setEditingTripHotelId(null);
+    setLookupNotice(null);
     if (template) {
       setSelectedHotel({
         id: template.hotelId,
@@ -388,7 +482,10 @@ export function AccommodationBuilder({
         city: template.hotelLocation,
       });
       setRoomType(template.roomType);
+      setRoomTypeTouched(true);
+      setCustomRoomTypeMode(false);
       setMealPlan(template.mealPlan);
+      setMealPlanTouched(true);
       setPaxPerRoom(template.paxPerRoom);
       setRooms(template.rooms);
       setAwebCount(template.awebCount);
@@ -399,7 +496,10 @@ export function AccommodationBuilder({
     } else {
       setSelectedHotel(null);
       setRoomType("Deluxe Room");
+      setRoomTypeTouched(false);
+      setCustomRoomTypeMode(false);
       setMealPlan("CP");
+      setMealPlanTouched(false);
       setPaxPerRoom(2);
       setRooms(1);
       setAwebCount(0);
@@ -433,6 +533,7 @@ export function AccommodationBuilder({
 
   const openEditEntry = (th: TripHotelWithHotel, config: AccommodationEntryConfig) => {
     setEditingTripHotelId(th.id);
+    setLookupNotice(null);
     setSelectedHotel({
       id: config.hotelId,
       name: config.hotelName,
@@ -440,7 +541,10 @@ export function AccommodationBuilder({
       city: config.hotelLocation,
     });
     setRoomType(config.roomType);
+    setRoomTypeTouched(true);
+    setCustomRoomTypeMode(false);
     setMealPlan(config.mealPlan);
+    setMealPlanTouched(true);
     setPaxPerRoom(config.paxPerRoom);
     setRooms(config.rooms);
     setAwebCount(config.awebCount);
@@ -510,49 +614,122 @@ export function AccommodationBuilder({
       toast.error("Please select at least one night.");
       return;
     }
+    const trimmedRoomType = roomType.trim();
+    if (!trimmedRoomType) {
+      toast.error("Please select or enter a room type before looking up a Rate Sheet.");
+      return;
+    }
     setLookingUpRate(true);
+    setLookupNotice(null);
     try {
       const checkIn = nights[0]?.isoDate || new Date().toISOString().slice(0, 10);
       const params = new URLSearchParams({
         inventoryId: selectedHotel.id,
         date: checkIn,
-        roomType,
+        roomType: trimmedRoomType,
         mealPlan,
       });
       const res = await fetch(`/api/rate-sheets/lookup?${params.toString()}`);
       if (res.status === 403) {
-        toast.info("RateSheet lookup is restricted for your role. Please enter manual prices.");
+        const msg = "RateSheet lookup is restricted for your role. Please enter manual prices.";
+        setLookupNotice({ type: "info", message: msg });
+        toast.info(msg);
         return;
       }
-      const json = await res.json();
-      const resolvedRate = Number(
-        json.data?.sellingRate ?? json.data?.rate ?? json.data?.netRate ?? 0
-      );
-      if (!res.ok || !json.success || !json.data || resolvedRate <= 0) {
-        toast.info(
-          "No active RateSheet rate found for this hotel, room type, meal plan, and date. Enter manual pricing."
-        );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        const msg = json?.error?.message || "Failed to look up RateSheet.";
+        setLookupNotice({ type: "error", message: msg });
+        toast.error(msg);
+        return;
+      }
+      if (!json.data?.matched) {
+        const roomMatchesCatalogue =
+          hotelRoomTypes.length === 0 ||
+          hotelRoomTypes.some((rt) => rt.trim().toLowerCase() === trimmedRoomType.toLowerCase());
+        const availableMealsForRoom = hotelRateCombinations
+          .filter(
+            (c) =>
+              (!c.roomType || c.roomType.trim().toLowerCase() === trimmedRoomType.toLowerCase()) &&
+              c.mealPlan
+          )
+          .map((c) => c.mealPlan as string);
+
+        let noMatchMsg: string;
+        if (hotelRoomTypes.length > 0 && !roomMatchesCatalogue) {
+          noMatchMsg = `No active Rate Sheet matched room type "${trimmedRoomType}". Available Rate Sheet room types for ${selectedHotel.name}: ${hotelRoomTypes.join(", ")}. Manual pricing is retained.`;
+        } else if (
+          availableMealsForRoom.length > 0 &&
+          !availableMealsForRoom.some((mp) => mp.toUpperCase() === mealPlan.toUpperCase())
+        ) {
+          noMatchMsg = `No active Rate Sheet found for "${trimmedRoomType}" with meal plan ${mealPlan} on ${checkIn}. Available meal plans for ${trimmedRoomType}: ${availableMealsForRoom.join(", ")}. Manual pricing is retained.`;
+        } else {
+          noMatchMsg = `No active Rate Sheet rate found for ${selectedHotel.name} (${trimmedRoomType}, ${mealPlan}) covering ${checkIn}. Manual pricing is retained.`;
+        }
+        setLookupNotice({ type: "info", message: noMatchMsg });
+        toast.info(noMatchMsg);
+        return;
+      }
+      const rawRate =
+        json.data?.sellingRate ??
+        json.data?.rate ??
+        json.data?.netRate ??
+        json.data?.costPrice;
+      if (rawRate === undefined || rawRate === null) {
+        const msg =
+          "Matching RateSheet found, but net rate pricing is restricted for your role. Enter manual pricing.";
+        setLookupNotice({ type: "info", message: msg });
+        toast.info(msg);
+        return;
+      }
+      const resolvedRate = Number(rawRate);
+      if (!Number.isFinite(resolvedRate) || resolvedRate < 0) {
+        const msg =
+          "No valid RateSheet rate found for this hotel, room type, meal plan, and date. Manual pricing is retained.";
+        setLookupNotice({ type: "info", message: msg });
+        toast.info(msg);
         return;
       }
       const cost = Number(json.data.netRate ?? json.data.costPrice ?? resolvedRate);
+      const nextExtraAdult =
+        typeof json.data.extraAdultRate === "number" && Number.isFinite(json.data.extraAdultRate)
+          ? json.data.extraAdultRate
+          : undefined;
+      const nextExtraChild =
+        typeof json.data.extraChildRate === "number" && Number.isFinite(json.data.extraChildRate)
+          ? json.data.extraChildRate
+          : undefined;
       setNights((prev) =>
-        prev.map((n) => ({
-          ...n,
-          pricingSource: "RATE_SHEET",
-          roomRate: resolvedRate,
-          costPrice: cost * Math.max(1, rooms),
-          sellingPrice: computeNightSellingTotal(
-            { ...n, roomRate: resolvedRate },
-            rooms,
-            awebCount,
-            cwebCount,
-            cnbCount
-          ),
-        }))
+        prev.map((n) => {
+          const nextNight = {
+            ...n,
+            pricingSource: "RATE_SHEET" as const,
+            roomRate: resolvedRate,
+            ...(nextExtraAdult !== undefined ? { awebRate: nextExtraAdult } : {}),
+            ...(nextExtraChild !== undefined ? { cwebRate: nextExtraChild } : {}),
+            costPrice: cost * Math.max(1, rooms),
+          };
+          return {
+            ...nextNight,
+            sellingPrice: computeNightSellingTotal(
+              nextNight,
+              rooms,
+              awebCount,
+              cwebCount,
+              cnbCount
+            ),
+          };
+        })
       );
-      toast.success("RateSheet pricing applied.");
+      const appliedLabel = json.data?.rateSheetNumber
+        ? `Rate Sheet ${json.data.rateSheetNumber} pricing applied.`
+        : "RateSheet pricing applied.";
+      setLookupNotice({ type: "success", message: appliedLabel });
+      toast.success(appliedLabel);
     } catch {
-      toast.error("Failed to look up RateSheet.");
+      const msg = "Unable to complete RateSheet lookup right now. Manual pricing is retained.";
+      setLookupNotice({ type: "error", message: msg });
+      toast.error(msg);
     } finally {
       setLookingUpRate(false);
     }
@@ -1066,6 +1243,9 @@ export function AccommodationBuilder({
                     className="h-6 text-xs"
                     onClick={() => {
                       setSelectedHotel(null);
+                      setRoomTypeTouched(false);
+                      setMealPlanTouched(false);
+                      setLookupNotice(null);
                       setHotelDropdownOpen(true);
                     }}
                   >
@@ -1113,6 +1293,9 @@ export function AccommodationBuilder({
                               type="button"
                               onClick={() => {
                                 setSelectedHotel(h);
+                                setRoomTypeTouched(false);
+                                setMealPlanTouched(false);
+                                setLookupNotice(null);
                                 setHotelDropdownOpen(false);
                               }}
                               className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-xs"
@@ -1156,17 +1339,89 @@ export function AccommodationBuilder({
                 3. Room &amp; Occupancy
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] text-slate-500 mb-1 block">Room Type</label>
-                  <Input
-                    value={roomType}
-                    onChange={(e) => setRoomType(e.target.value)}
-                    placeholder="e.g. Deluxe Room"
-                  />
+                <div className="space-y-1.5">
+                  <label className="text-[11px] text-slate-500 mb-1 block">
+                    Room Type {loadingRoomTypes ? "(loading...)" : ""}
+                  </label>
+                  {hotelRoomTypes.length > 0 ? (
+                    <>
+                      <Select
+                        value={customRoomTypeMode ? "__CUSTOM__" : roomType}
+                        onValueChange={(v) => {
+                          if (!v) return;
+                          setRoomTypeTouched(true);
+                          setLookupNotice(null);
+                          if (v === "__CUSTOM__") {
+                            setCustomRoomTypeMode(true);
+                          } else {
+                            setCustomRoomTypeMode(false);
+                            setRoomType(v);
+                          }
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select room type">
+                            {customRoomTypeMode
+                              ? "Custom / Manual room type"
+                              : roomType || "Select room type"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {hotelRoomTypes.map((rt) => (
+                            <SelectItem key={rt} value={rt}>
+                              {rt}
+                            </SelectItem>
+                          ))}
+                          <SelectItem value="__CUSTOM__">Custom / Manual room type...</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {customRoomTypeMode && (
+                        <div className="space-y-1">
+                          <Input
+                            value={roomType}
+                            onChange={(e) => {
+                              setRoomType(e.target.value);
+                              setRoomTypeTouched(true);
+                              setLookupNotice(null);
+                            }}
+                            placeholder="Enter custom room type"
+                          />
+                          {roomType.trim() &&
+                            !hotelRoomTypes.some(
+                              (rt) => rt.trim().toLowerCase() === roomType.trim().toLowerCase()
+                            ) && (
+                              <p className="text-[11px] text-amber-700 leading-snug">
+                                Preserving &quot;{roomType}&quot;. Rate Sheet catalogue for this hotel:{" "}
+                                {hotelRoomTypes.join(", ")}.
+                              </p>
+                            )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <Input
+                      value={roomType}
+                      onChange={(e) => {
+                        setRoomType(e.target.value);
+                        setRoomTypeTouched(true);
+                        setLookupNotice(null);
+                      }}
+                      placeholder="e.g. Deluxe, Suite, Deluxe Room"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="text-[11px] text-slate-500 mb-1 block">Meal Plan</label>
-                  <Select value={mealPlan} onValueChange={(v) => v && setMealPlan(v)}>
+                  <Select
+                    value={mealPlan}
+                    onValueChange={(v) => {
+                      if (v) {
+                        setMealPlan(v);
+                        setMealPlanTouched(true);
+                        setLookupNotice(null);
+                      }
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -1266,6 +1521,20 @@ export function AccommodationBuilder({
                   </Button>
                 </div>
               </div>
+
+              {lookupNotice && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs ${
+                    lookupNotice.type === "success"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : lookupNotice.type === "error"
+                      ? "border-rose-200 bg-rose-50 text-rose-800"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  {lookupNotice.message}
+                </div>
+              )}
 
               {nights.length === 0 ? (
                 <div className="text-xs text-slate-500 p-3 rounded-lg border border-dashed">

@@ -5,9 +5,10 @@ CreateTripInput,
 TripQueryParams,
 UpdateTripInput,
 } from "@/lib/validation/trip-schema";
-import { Customer,Destination,ItineraryItem,Prisma,Traveler,Trip,TripDestination } from "@prisma/client";
+import { Customer,Destination,ItineraryItem,Prisma,Traveler,Trip,TripDestination,TripStatus } from "@prisma/client";
 import "server-only";
 import { entitlementService } from "./entitlement-service";
+import { syncFromTripStatus } from "./lifecycle-sync-service";
 
 export interface TripWithRelations extends Trip {
   customer: Customer;
@@ -452,21 +453,33 @@ export const tripService = {
       }
     }
 
-    // 3. Perform scoped update
-    return prisma.trip.update({
-      where: { id: tripId },
-      data: {
-        ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
-        ...(data.title !== undefined ? { title: data.title } : {}),
-        ...(data.tripNumber !== undefined ? { tripNumber: data.tripNumber } : {}),
-        ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
-        ...(data.endDate !== undefined ? { endDate: data.endDate } : {}),
-        ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
-      },
-      include: {
-        customer: true,
-      },
+    // 3. Perform scoped update and lifecycle synchronization
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.trip.update({
+        where: { id: tripId },
+        data: {
+          ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
+          ...(data.title !== undefined ? { title: data.title } : {}),
+          ...(data.tripNumber !== undefined ? { tripNumber: data.tripNumber } : {}),
+          ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
+          ...(data.endDate !== undefined ? { endDate: data.endDate } : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
+        },
+        include: {
+          customer: true,
+        },
+      });
+
+      if (data.status !== undefined) {
+        await syncFromTripStatus(tx, {
+          agencyId,
+          tripId,
+          tripStatus: data.status as TripStatus,
+        });
+      }
+
+      return updated;
     });
   },
 

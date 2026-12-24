@@ -730,7 +730,11 @@ export const quotationClient = {
     quotationId: string,
     data: SyncPaymentScheduleInput
   ): Promise<SingleResponse<QuotationWithRelations>> {
-    const res = await fetch(`/api/quotations/${encodeURIComponent(quotationId)}/payment-milestones`, {
+    const cleanId = quotationId?.trim();
+    if (!cleanId || cleanId === "undefined" || cleanId === "null") {
+      throw new Error("Quotation ID is missing. Please save or load the quotation first.");
+    }
+    const res = await fetch(`/api/quotations/${encodeURIComponent(cleanId)}/payment-milestones`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),

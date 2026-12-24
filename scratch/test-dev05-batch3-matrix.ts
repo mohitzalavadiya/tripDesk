@@ -201,7 +201,7 @@ async function runDev05Batch3Matrix() {
     );
 
     // T08: Sequence is not incremented by PDF download
-    const seq = await prisma.invoiceSequence.findUnique({ where: { agencyId: agencyA.id } });
+    const seq = await prisma.invoiceSequence.findFirst({ where: { agencyId: agencyA.id } });
     const expectedSeq = parseInt(invoiceA.invoiceNumber!.replace("INV-", ""), 10);
     assert(
       seq?.lastNumber === expectedSeq,

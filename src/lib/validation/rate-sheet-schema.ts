@@ -154,3 +154,13 @@ export const rateLookupQuerySchema = z.object({
 });
 
 export type RateLookupQueryParams = z.infer<typeof rateLookupQuerySchema>;
+
+/**
+ * Query schema for fetching non-financial room types & meal plan options for a hotel.
+ */
+export const rateOptionsQuerySchema = z.object({
+  inventoryType: z.enum(["HOTEL"]).default("HOTEL").optional(),
+  inventoryId: z.string().trim().min(1, "Inventory ID is required."),
+});
+
+export type RateOptionsQueryParams = z.infer<typeof rateOptionsQuerySchema>;

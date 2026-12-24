@@ -448,7 +448,7 @@ function TripQuotationPreviewContent() {
   return (
     <div className="min-h-screen bg-slate-100/70 pb-16 font-sans overflow-x-hidden w-full max-w-full">
       {/* ─── TOP ACTION & CRM NAVIGATION BAR ─── */}
-      <div className="bg-white border-b border-slate-200 shadow-2xs py-2.5 px-3 sm:px-6 lg:px-8 print:hidden md:sticky md:top-0 z-20">
+      <div className="bg-white border-b border-slate-200 shadow-2xs py-2.5 px-3 sm:px-6 lg:px-8 print:hidden">
         <div className="max-w-[1200px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3">
           {/* Left Column: Navigation & Quotation Reference */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap min-w-0">

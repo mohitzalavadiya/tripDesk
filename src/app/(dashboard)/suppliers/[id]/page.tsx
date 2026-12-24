@@ -250,34 +250,6 @@ export default function SupplierDetailPage() {
     }
   };
 
-  const handleArchive = () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!supplier) return;
-    setConfirmAction({
-      title: "Archive supplier?",
-      description: `Archive supplier "${supplier.name}"? Linked rate sheets will remain safe.`,
-      confirmText: "Archive Supplier",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await supplierClient.archiveSupplier(id);
-          toast.success(`Supplier ${supplier.name} archived.`);
-          setConfirmAction(null);
-          router.push("/suppliers");
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the supplier. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
-
   const handleReactivate = async () => {
     if (isReadOnly) {
       toast.error("Subscription expired. Read-only mode is active.");
@@ -339,83 +311,72 @@ export default function SupplierDetailPage() {
     (supplier.activityConfirmations?.length || 0);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Supplier Profile" />}
 
-        {/* Top Hero Command Header */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs relative overflow-hidden space-y-5">
-          <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-emerald-50/70 via-emerald-50/20 to-transparent pointer-events-none" />
-
-          {/* Breadcrumb & Badges */}
-          <div className="flex items-center gap-2.5 z-10">
-            <Link
-              href="/suppliers"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </Link>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-100">
-              <Truck className="h-3 w-3 text-emerald-500" />
-              Supplier Profile
-            </span>
-            <span className="text-slate-300">•</span>
-            <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-              {supplier.supplierCode || "SUP-LEGACY"}
-            </span>
-            {supplier.archivedAt && (
-              <span className="text-[10px] bg-rose-50 text-rose-700 font-bold px-2 py-0.5 rounded border border-rose-200">
-                Archived
-              </span>
-            )}
-          </div>
-
-          {/* Main Info Row */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 z-10">
-            <div className="flex items-start gap-4">
+        {/* Compact Supplier Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <Link
+                href="/suppliers"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+                title="Back to Suppliers"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </Link>
               <div
-                className={`h-16 w-16 rounded-2xl bg-gradient-to-tr ${getGradient(
+                className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-tr ${getGradient(
                   supplier.name
-                )} text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0`}
+                )} text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0`}
               >
                 {getInitials(supplier.name)}
               </div>
 
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-black text-slate-900 tracking-tight">{supplier.name}</h1>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-black text-slate-900 tracking-tight truncate">{supplier.name}</h1>
+                  <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                    {supplier.supplierCode || "SUP-LEGACY"}
+                  </span>
                   <Badge variant="outline" className="text-[10px] font-bold bg-slate-50 text-slate-700">
                     {supplier.type || "Vendor"}
                   </Badge>
+                  {supplier.archivedAt && (
+                    <span className="text-[10px] bg-rose-50 text-rose-700 font-bold px-1.5 py-0.5 rounded border border-rose-200">
+                      Archived
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600">
                   {supplier.phone && (
                     <a
                       href={`tel:${supplier.phone}`}
                       className="flex items-center gap-1 hover:text-indigo-600 font-semibold transition-colors"
                     >
-                      <Phone className="h-3.5 w-3.5 text-slate-400" />
+                      <Phone className="h-3 w-3 text-slate-400" />
                       <span>{supplier.phone}</span>
                     </a>
                   )}
 
                   {supplier.contactPerson && (
                     <>
-                      <span>•</span>
+                      <span className="text-slate-300">•</span>
                       <span className="text-slate-500 font-medium">{supplier.contactPerson}</span>
                     </>
                   )}
 
                   {supplier.email && (
                     <>
-                      <span>•</span>
+                      <span className="text-slate-300">•</span>
                       <a
                         href={`mailto:${supplier.email}`}
                         className="flex items-center gap-1 hover:text-indigo-600 transition-colors"
                       >
-                        <Mail className="h-3.5 w-3.5 text-slate-400" />
+                        <Mail className="h-3 w-3 text-slate-400" />
                         <span>{supplier.email}</span>
                       </a>
                     </>
@@ -423,9 +384,9 @@ export default function SupplierDetailPage() {
 
                   {supplier.city && (
                     <>
-                      <span>•</span>
+                      <span className="text-slate-300">•</span>
                       <span className="flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                        <MapPin className="h-3 w-3 text-slate-400" />
                         <span>{supplier.city}, {supplier.state || supplier.country}</span>
                       </span>
                     </>
@@ -435,17 +396,17 @@ export default function SupplierDetailPage() {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {supplier.status === "INACTIVE" || supplier.archivedAt ? (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleReactivate}
                   disabled={isReadOnly}
-                  className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 text-xs font-semibold h-9 rounded-xl shadow-2xs cursor-pointer gap-1.5"
+                  className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer gap-1"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Reactivate Supplier
+                  Reactivate
                 </Button>
               ) : null}
 
@@ -454,18 +415,19 @@ export default function SupplierDetailPage() {
                 size="sm"
                 onClick={() => setIsEditOpen(true)}
                 disabled={isReadOnly}
-                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-9 rounded-xl shadow-2xs cursor-pointer gap-1.5"
+                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer gap-1"
               >
                 <Edit2 className="h-3.5 w-3.5 text-slate-500" />
-                Edit Profile
+                Edit
               </Button>
 
               <Button
+                size="sm"
                 onClick={() => router.push(`/rate-sheets/new?supplierId=${supplier.id}`)}
                 disabled={isReadOnly}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9 rounded-xl shadow-xs cursor-pointer gap-1.5"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs cursor-pointer gap-1"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-3.5 w-3.5" />
                 Add Rate Sheet
               </Button>
 
@@ -475,15 +437,15 @@ export default function SupplierDetailPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-white hover:bg-slate-50 border-slate-200 h-9 w-9 p-0 rounded-xl shadow-2xs cursor-pointer"
+                      className="bg-white hover:bg-slate-50 border-slate-200 h-8 w-8 p-0 rounded-lg shadow-2xs cursor-pointer"
                     >
-                      <MoreVertical className="h-4 w-4 text-slate-500" />
+                      <MoreVertical className="h-3.5 w-3.5 text-slate-500" />
                     </Button>
                   }
                 />
                 <DropdownMenuContent align="end" className="w-44 bg-white border border-slate-200 rounded-xl p-1 text-xs">
                   <DropdownMenuGroup>
-                    {supplier.status === "INACTIVE" || supplier.archivedAt ? (
+                    {(supplier.status === "INACTIVE" || supplier.archivedAt) && (
                       <DropdownMenuItem
                         onClick={handleReactivate}
                         disabled={isReadOnly}
@@ -491,15 +453,6 @@ export default function SupplierDetailPage() {
                       >
                         <RotateCcw className="h-3.5 w-3.5 mr-2 text-emerald-500" />
                         Reactivate
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        onClick={handleArchive}
-                        disabled={isReadOnly}
-                        className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                        Archive Supplier
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuGroup>

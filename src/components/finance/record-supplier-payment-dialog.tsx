@@ -44,6 +44,7 @@ export function RecordSupplierPaymentDialog({
   onSuccess,
 }: RecordSupplierPaymentDialogProps) {
   const [loading, setLoading] = React.useState(false);
+  const submittingRef = React.useRef(false);
   const [suppliers, setSuppliers] = React.useState<Supplier[]>([]);
   const [payables, setPayables] = React.useState<any[]>([]);
   const [loadingData, setLoadingData] = React.useState(false);
@@ -136,6 +137,7 @@ export function RecordSupplierPaymentDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || loading) return;
 
     if (isSettled) {
       toast.error("Cannot record disbursement: this payable is already fully settled.");
@@ -175,6 +177,7 @@ export function RecordSupplierPaymentDialog({
       }
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       await financeClient.recordSupplierPayment({
@@ -196,6 +199,7 @@ export function RecordSupplierPaymentDialog({
     } catch (err: any) {
       toast.error(getErrorMessage(err, "Failed to record disbursement."));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

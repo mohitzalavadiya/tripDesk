@@ -28,7 +28,7 @@ export const ReportTypeEnum = z.enum([
 export type ReportType = z.infer<typeof ReportTypeEnum>;
 
 export const reportFilterSchema = z.object({
-  preset: ReportPresetEnum.default("THIS_MONTH"),
+  preset: ReportPresetEnum.default("THIS_YEAR"),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   type: ReportTypeEnum.optional().default("OVERVIEW"),

@@ -13,7 +13,7 @@ export const DashboardPresetEnum = z.enum([
 export type DashboardPreset = z.infer<typeof DashboardPresetEnum>;
 
 export const DashboardFilterSchema = z.object({
-  preset: DashboardPresetEnum.default("THIS_MONTH"),
+  preset: DashboardPresetEnum.default("THIS_YEAR"),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   refresh: z.enum(["true", "false"]).optional(),
@@ -25,7 +25,7 @@ export type DashboardFilterInput = z.infer<typeof DashboardFilterSchema>;
  * Deterministically parses a date preset and optional custom range into start & end Date objects.
  */
 export function calculateDashboardDateRange(
-  preset: DashboardPreset = "THIS_MONTH",
+  preset: DashboardPreset = "THIS_YEAR",
   customStart?: string,
   customEnd?: string
 ): { start: Date; end: Date; preset: DashboardPreset } {

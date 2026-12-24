@@ -49,7 +49,7 @@ export default function DashboardPage() {
   const canViewFollowUps = isAuthReady && (isAgencyOwner || hasStaffPermission("FOLLOW_UPS", "view"));
 
   // Filter state
-  const [preset, setPreset] = React.useState<DashboardPreset>("THIS_MONTH");
+  const [preset, setPreset] = React.useState<DashboardPreset>("THIS_YEAR");
   const [startDate, setStartDate] = React.useState<string | undefined>(undefined);
   const [endDate, setEndDate] = React.useState<string | undefined>(undefined);
 
@@ -230,38 +230,39 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-col w-full min-w-0 overflow-x-hidden min-h-[calc(100vh-64px)] bg-slate-50/50 pb-6 md:pb-8">
-      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
-        {/* 1. Executive Brand Header Bar */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-4">
+        {/* 1. Executive Command Header + Global Period Filter */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 shadow-2xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-96 h-full bg-gradient-to-l from-teal-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
-          <div className="flex flex-col gap-3 sm:gap-4 relative z-10 min-w-0">
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
-              <div className="space-y-1 min-w-0">
+          <div className="flex flex-col gap-3 relative z-10 min-w-0">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 min-w-0">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-md flex items-center gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-md flex items-center gap-1">
                     <Sparkles className="h-3 w-3 text-teal-600" />
-                    <span>Executive Command Center</span>
+                    <span>Command Center</span>
                   </span>
                   <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
                     <Calendar className="h-3 w-3 text-slate-400" />
                     <span>{formattedTodayDate}</span>
-                    <span className="text-slate-400 font-mono text-[10px] hidden sm:inline">(Asia/Kolkata)</span>
                   </span>
                 </div>
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
-                  {greeting}, Travel Desk
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
-                  Overview of bookings, financial collections, conversion funnel, and real-time CRM follow-up obligations.
-                </p>
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
+                    {greeting}, Travel Desk
+                  </h1>
+                  <p className="text-xs text-slate-500 hidden md:inline">
+                    Bookings, collections, conversion funnel, and CRM follow-ups
+                  </p>
+                </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <Button
                   onClick={() => router.push("/enquiries/new")}
-                  className="text-white font-semibold text-xs h-9 px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all hover:shadow-sm"
+                  className="text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1.5 cursor-pointer transition-all hover:shadow-sm"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Enquiry</span>
@@ -270,7 +271,7 @@ export default function DashboardPage() {
                 <Button
                   variant="outline"
                   onClick={() => router.push("/follow-ups")}
-                  className="text-xs h-9 px-3 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
+                  className="text-xs h-8 px-2.5 rounded-lg border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
                 >
                   <Clock className="h-3.5 w-3.5 text-slate-500" />
                   <span className="hidden sm:inline">Follow-ups</span>
@@ -279,7 +280,7 @@ export default function DashboardPage() {
                 <Button
                   variant="outline"
                   onClick={() => router.push("/trips")}
-                  className="text-xs h-9 px-3 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
+                  className="text-xs h-8 px-2.5 rounded-lg border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
                 >
                   <Compass className="h-3.5 w-3.5 text-slate-500" />
                   <span className="hidden sm:inline">Trips</span>
@@ -289,7 +290,7 @@ export default function DashboardPage() {
                   <Button
                     variant="outline"
                     onClick={() => window.open(dashboardClient.getExportUrl({ preset, startDate, endDate }), "_blank")}
-                    className="text-xs h-9 px-3 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
+                    className="text-xs h-8 px-2.5 rounded-lg border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
                     title="Export dashboard metrics to CSV"
                   >
                     <FileDown className="h-3.5 w-3.5 text-slate-500" />
@@ -300,13 +301,31 @@ export default function DashboardPage() {
                 <Button
                   variant="outline"
                   onClick={handleRefresh}
-                  className="text-xs h-9 px-3 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
+                  className="text-xs h-8 px-2.5 rounded-lg border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5 cursor-pointer font-medium"
                   title="Refresh live dashboard metrics"
                 >
                   <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
                   <span className="hidden sm:inline">Refresh</span>
                 </Button>
               </div>
+            </div>
+
+            {/* Integrated Period Filter Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Reporting Window &amp; Executive KPIs
+                </span>
+              </div>
+              <DateRangeFilter
+                preset={preset}
+                startDate={startDate}
+                endDate={endDate}
+                onPresetChange={handlePresetChange}
+                onCustomRangeChange={handleCustomRangeChange}
+                loading={loading}
+              />
             </div>
           </div>
         </div>
@@ -324,7 +343,15 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* CRM Action Priorities: Daily Sales Command Center */}
+        {/* 2. Primary Executive KPI Row */}
+        <KpiCards
+          summary={data?.summary}
+          overdueCount={crmData?.followUps?.overdueCount}
+          dueTodayCount={crmData?.followUps?.dueTodayCount}
+          loading={loading}
+        />
+
+        {/* 3. Compact Live Sales Triage Radar */}
         <CrmActionSummary
           overdueCount={crmData?.followUps?.overdueCount}
           dueTodayCount={crmData?.followUps?.dueTodayCount}
@@ -337,81 +364,38 @@ export default function DashboardPage() {
           onRetryCrm={() => fetchCrmData()}
         />
 
-        {/* 2. ONE Unified Primary Executive KPI Row with Date Filter */}
-        <div className="space-y-3">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 px-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" />
-              <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Executive Performance &amp; Operational Priorities
-              </h2>
-            </div>
-            <DateRangeFilter
-              preset={preset}
-              startDate={startDate}
-              endDate={endDate}
-              onPresetChange={handlePresetChange}
-              onCustomRangeChange={handleCustomRangeChange}
-              loading={loading}
+        {/* 4. Balanced Analytics Bento: Revenue + Velocity Strip (2 cols) | Conversion Funnel (1 col) */}
+        <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
+          <div className="xl:col-span-2 min-w-0 flex flex-col gap-4">
+            <RevenueChart analytics={data?.revenueTrend} loading={loading} />
+            <PipelineHealthCard summary={data?.summary} funnel={data?.funnel} loading={loading} />
+          </div>
+
+          <div className="xl:col-span-1 min-w-0">
+            <SalesFunnelCard funnel={data?.funnel} loading={loading} />
+          </div>
+        </div>
+
+        {/* 5. Operational Radar & Follow-Up Obligations (Equal-height Bento) */}
+        <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
+          <div className="xl:col-span-2 min-w-0">
+            <TodaysFollowUpsCard
+              followUps={crmData?.followUps}
+              loading={crmLoading}
+              error={crmError}
+              onRetry={() => fetchCrmData()}
+              onQuickLog={handleQuickLog}
+              loadingEnquiryId={loadingEnquiryId}
             />
           </div>
-          <KpiCards summary={data?.summary} loading={loading} />
-        </div>
 
-        {/* 3. SUBSTANTIAL VISUAL ANALYTICS SECTION */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 px-1">
-            <span className="h-2 w-2 rounded-full bg-teal-600" />
-            <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Visual Business Analytics &amp; Pipeline Conversion
-            </h2>
-          </div>
-
-          <div className="grid gap-6 grid-cols-1 xl:grid-cols-3">
-            {/* Visual SVG Revenue & Collections Analytics Chart */}
-            <div className="xl:col-span-2 min-w-0">
-              <RevenueChart analytics={data?.revenueTrend} loading={loading} />
-            </div>
-
-            {/* Visual Quotation Conversion Funnel + Pipeline Velocity Health */}
-            <div className="xl:col-span-1 min-w-0 space-y-4">
-              <SalesFunnelCard funnel={data?.funnel} loading={loading} />
-              <PipelineHealthCard summary={data?.summary} funnel={data?.funnel} loading={loading} />
-            </div>
+          <div className="xl:col-span-1 min-w-0">
+            <UpcomingTripsList trips={opsData?.upcomingDepartures} loading={loading} />
           </div>
         </div>
 
-        {/* 5. ACTION-ORIENTED CRM & OPERATIONS SECTION */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 px-1">
-            <span className="h-2 w-2 rounded-full bg-amber-500" />
-            <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Operational Radar &amp; Follow-Up Obligations
-            </h2>
-          </div>
-
-          <div className="grid gap-6 grid-cols-1 xl:grid-cols-3">
-            {/* Today's Follow-ups & Urgency Queue */}
-            <div className="xl:col-span-2 min-w-0">
-              <TodaysFollowUpsCard
-                followUps={crmData?.followUps}
-                loading={crmLoading}
-                error={crmError}
-                onRetry={() => fetchCrmData()}
-                onQuickLog={handleQuickLog}
-                loadingEnquiryId={loadingEnquiryId}
-              />
-            </div>
-
-            {/* Upcoming Departures & Trip Status */}
-            <div className="xl:col-span-1 min-w-0">
-              <UpcomingTripsList trips={opsData?.upcomingDepartures} loading={loading} />
-            </div>
-          </div>
-        </div>
-
-        {/* 6. BUSINESS INTELLIGENCE & COMMUNICATION CHANNELS */}
-        <div className="grid gap-6 grid-cols-1 xl:grid-cols-3">
+        {/* 6. Business Intelligence & Communication Channels (Balanced 3-Col Bento) */}
+        <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
           <div className="xl:col-span-2 min-w-0">
             <TopDestinationsCustomersCard
               destinations={data?.destinations}
@@ -427,21 +411,13 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 7. DETAILED RECEIVABLES & PAYABLES FINANCIAL LEDGER */}
+        {/* 7. Detailed Receivables & Supplier Payables Ledger */}
         {financeData && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 px-1">
-              <span className="h-2 w-2 rounded-full bg-slate-500" />
-              <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Financial Receivables &amp; Supplier Payables
-              </h2>
-            </div>
-            <ReceivablesPayablesCard
-              receivables={financeData?.receivables}
-              payables={financeData?.payables}
-              loading={loading}
-            />
-          </div>
+          <ReceivablesPayablesCard
+            receivables={financeData?.receivables}
+            payables={financeData?.payables}
+            loading={loading}
+          />
         )}
       </div>
 

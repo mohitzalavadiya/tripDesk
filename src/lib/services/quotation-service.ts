@@ -965,6 +965,27 @@ export const quotationService = {
       throw new Error("Quotation not found.");
     }
 
+    if (existing.status === QuotationStatus.ACCEPTED) {
+      const mutatesCommercials =
+        data.subtotal !== undefined ||
+        data.markupPercentage !== undefined ||
+        data.markupAmount !== undefined ||
+        data.discountPercentage !== undefined ||
+        data.discountAmount !== undefined ||
+        data.taxRate !== undefined ||
+        data.taxPercentage !== undefined ||
+        data.taxMode !== undefined ||
+        data.gstTreatment !== undefined ||
+        data.tier !== undefined ||
+        data.currency !== undefined ||
+        (data.status !== undefined && data.status !== QuotationStatus.ACCEPTED);
+      if (mutatesCommercials) {
+        throw new Error(
+          "Accepted quotations cannot have pricing, currency, tier, or status modified directly. Create a new quotation version instead."
+        );
+      }
+    }
+
     const taxConfig = await this.resolveQuotationTaxConfig(
       agencyId,
       {
@@ -1503,9 +1524,9 @@ export const quotationService = {
       });
     }
 
-    // Auto-generate payment milestones (Standard 30% / 50% / 20%)
+    // Default: new quotations start with zero payment milestones unless explicitly requested.
     const milestonesToCreate: Array<Prisma.QuotationPaymentMilestoneCreateWithoutQuotationInput> = [];
-    if (options?.generatePaymentSchedule !== false && finalAmount > 0) {
+    if (options?.generatePaymentSchedule === true && finalAmount > 0) {
       const p1 = Math.round(finalAmount * 0.3);
       const p2 = Math.round(finalAmount * 0.5);
       const p3 = Math.max(0, finalAmount - p1 - p2);

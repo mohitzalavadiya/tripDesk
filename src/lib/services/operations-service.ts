@@ -300,8 +300,23 @@ export const operationsService = {
 
     const where: Prisma.TripOperationWhereInput = {
       agencyId,
-      ...(params.status ? { status: params.status } : {}),
+      ...(params.status
+        ? { status: params.status }
+        : { status: { notIn: [OperationStatus.COMPLETED, OperationStatus.CANCELLED] } }),
       ...(params.tripId ? { tripId: params.tripId } : {}),
+      trip: {
+        archivedAt: null,
+        ...(params.status ? {} : { status: { not: TripStatus.CANCELLED } }),
+      },
+      OR: [
+        { bookingId: null },
+        {
+          booking: {
+            archivedAt: null,
+            ...(params.status ? {} : { status: { not: BookingStatus.CANCELLED } }),
+          },
+        },
+      ],
     };
 
     const sortBy = params.sortBy || "createdAt";
@@ -808,6 +823,16 @@ export const operationsService = {
     });
     if (!existing) throw new NotFoundError("HotelConfirmation");
 
+    if (
+      existing.status === ConfirmationStatus.CANCELLED &&
+      input.status !== undefined &&
+      input.status !== ConfirmationStatus.CANCELLED
+    ) {
+      throw new ValidationError(
+        "Cancelled hotel bookings are permanent and cannot be restored to another status."
+      );
+    }
+
     await this.checkNotFinalized(agencyId, tripOperationId);
 
     return prisma.$transaction(async (tx) => {
@@ -958,7 +983,7 @@ export const operationsService = {
         [DispatchStatus.CONFIRMED]: [DispatchStatus.ON_DUTY, DispatchStatus.CONFIRMED, DispatchStatus.ASSIGNED, DispatchStatus.CANCELLED],
         [DispatchStatus.ON_DUTY]: [DispatchStatus.COMPLETED, DispatchStatus.ON_DUTY, DispatchStatus.CANCELLED],
         [DispatchStatus.COMPLETED]: [], // terminal
-        [DispatchStatus.CANCELLED]: [DispatchStatus.PENDING, DispatchStatus.ASSIGNED, DispatchStatus.CONFIRMED],
+        [DispatchStatus.CANCELLED]: [], // terminal: permanent cancellation
       };
 
       const allowed = allowedTransitions[existing.status] || [];
@@ -1499,6 +1524,14 @@ export const operationsService = {
 
     const where: Prisma.OperationalIssueWhereInput = {
       agencyId,
+      tripOperation: {
+        ...(query?.tripId ? { tripId: query.tripId } : {}),
+        trip: { archivedAt: null, status: { not: TripStatus.CANCELLED } },
+        OR: [
+          { bookingId: null },
+          { booking: { archivedAt: null, status: { not: BookingStatus.CANCELLED } } },
+        ],
+      },
       ...(query?.status && query.status !== "ALL"
         ? { status: query.status as IssueStatus }
         : {}),
@@ -1509,9 +1542,6 @@ export const operationsService = {
         ? { assignedTo: null }
         : query?.assignedTo && query.assignedTo !== "ALL"
         ? { assignedTo: query.assignedTo }
-        : {}),
-      ...(query?.tripId
-        ? { tripOperation: { tripId: query.tripId } }
         : {}),
       ...(query?.search?.trim()
         ? {

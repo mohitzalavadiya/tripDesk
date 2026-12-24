@@ -349,7 +349,7 @@ export function StaffPermissionsModal({
                       {staffMember.name}
                     </Badge>
                   </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500 mt-0.5">
+                  <DialogDescription className="hidden sm:block text-xs text-slate-500 mt-0.5">
                     Configure granular page-by-page access for{" "}
                     <span className="font-semibold text-slate-700">
                       {staffMember.name}
@@ -361,8 +361,8 @@ export function StaffPermissionsModal({
             </div>
 
             {/* Quick Actions Toolbar */}
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/60 mt-3 text-xs">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1 select-none">
+            <div className="flex items-center gap-1.5 sm:gap-2 pt-2.5 sm:pt-3 border-t border-slate-200/60 mt-2.5 sm:mt-3 text-xs overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1 select-none shrink-0">
                 <SlidersHorizontal className="h-3 w-3" />
                 Presets:
               </span>
@@ -372,7 +372,7 @@ export function StaffPermissionsModal({
                 size="sm"
                 onClick={handleApplyDefaults}
                 disabled={loading || saving}
-                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer"
+                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer shrink-0"
               >
                 <Sparkles className="h-3 w-3 text-indigo-600" />
                 <span>Operational Default</span>
@@ -383,7 +383,7 @@ export function StaffPermissionsModal({
                 size="sm"
                 onClick={handleEnableAllViews}
                 disabled={loading || saving}
-                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer"
+                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer shrink-0"
               >
                 <Eye className="h-3 w-3 text-emerald-600" />
                 <span>Enable All Views</span>
@@ -394,7 +394,7 @@ export function StaffPermissionsModal({
                 size="sm"
                 onClick={handleApplyReadOnly}
                 disabled={loading || saving}
-                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer"
+                className="h-7 text-xs gap-1.5 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer shrink-0"
               >
                 <Minus className="h-3 w-3 text-blue-600" />
                 <span>Read-Only Mode</span>
@@ -405,7 +405,7 @@ export function StaffPermissionsModal({
                 size="sm"
                 onClick={handleRevokeAll}
                 disabled={loading || saving}
-                className="h-7 text-xs gap-1.5 bg-white hover:bg-red-50 border-slate-200 text-red-600 hover:text-red-700 hover:border-red-200 cursor-pointer ml-auto"
+                className="h-7 text-xs gap-1.5 bg-white hover:bg-red-50 border-slate-200 text-red-600 hover:text-red-700 hover:border-red-200 cursor-pointer shrink-0 sm:ml-auto"
               >
                 <XCircle className="h-3 w-3" />
                 <span>Revoke All Delegated</span>
@@ -682,26 +682,28 @@ export function StaffPermissionsModal({
           </div>
 
           {/* Footer */}
-          <DialogFooter className="p-3.5 sm:p-5 border-t border-slate-100 bg-slate-50/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+          <DialogFooter className="px-4 pt-3 pb-5 sm:p-5 border-t border-slate-100 bg-slate-50/60 flex flex-row items-center justify-between gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setConfirmResetOpen(true)}
               disabled={loading || saving || resetting}
-              className="w-full sm:w-auto justify-center text-xs text-slate-600 hover:text-red-600 hover:border-red-200 gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 sm:px-3 justify-center text-xs text-slate-600 hover:text-red-600 hover:border-red-200 gap-1.5 cursor-pointer shrink-0"
+              title="Reset to Defaults"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset to Defaults</span>
+              <span className="hidden sm:inline">Reset to Defaults</span>
+              <span className="sm:hidden">Reset</span>
             </Button>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={onClose}
                 disabled={saving || resetting}
-                className="flex-1 sm:flex-initial justify-center text-xs text-slate-600 cursor-pointer"
+                className="h-8 px-2.5 sm:px-3 justify-center text-xs text-slate-600 cursor-pointer"
               >
                 Cancel
               </Button>
@@ -710,10 +712,11 @@ export function StaffPermissionsModal({
                 size="sm"
                 onClick={handleSave}
                 disabled={loading || saving || resetting}
-                className="flex-1 sm:flex-initial justify-center text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold gap-1.5 cursor-pointer shadow-xs"
+                className="h-8 px-3 sm:px-4 justify-center text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold gap-1.5 cursor-pointer shadow-xs"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Save Permissions</span>
+                <span className="hidden sm:inline">Save Permissions</span>
+                <span className="sm:hidden">Save</span>
               </Button>
             </div>
           </DialogFooter>

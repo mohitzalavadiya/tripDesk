@@ -181,7 +181,7 @@ export function TodaysFollowUpsCard({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-2xs space-y-4">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5 h-full flex flex-col">
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div className="space-y-0.5 min-w-0">
@@ -286,7 +286,7 @@ export function TodaysFollowUpsCard({
           </div>
         </div>
       ) : (
-        <div className="space-y-2.5 max-h-[420px] sm:max-h-[480px] overflow-y-auto pr-1">
+        <div className="space-y-2.5 flex-1 max-h-[420px] overflow-y-auto pr-1">
           {displayedItems.map((item) => {
             const isItemOverdue = item.isOverdue;
             const typeConfig = TYPE_CONFIG[item.type] || {

@@ -294,7 +294,7 @@ export const rateSheetService = {
   /**
    * Resolves applicable Hotel purchase rates in a single batch query.
    * Deterministic priority rule:
-   * 1. Exact roomType (+2000) & mealPlan (+1000) match
+   * 1. Exact roomType (+2000) & mealPlan (+1000) match; non-matching specified roomType/mealPlan excluded
    * 2. Highest priority number
    * 3. Narrowest validity window (validTo - validFrom)
    * 4. Most recently created
@@ -312,17 +312,34 @@ export const rateSheetService = {
     const resultMap = new Map<string, MatchedRateResult>();
     if (!items || items.length === 0) return resultMap;
 
-    const validHotelIds = Array.from(new Set(items.map((i) => i.hotelId).filter(Boolean)));
-    if (validHotelIds.length === 0) {
+    const noMatchResult = (): MatchedRateResult => ({
+      matched: false,
+      currency: "INR",
+      costPrice: 0,
+      priority: 0,
+    });
+
+    const startOfUtcDay = (d: Date): number =>
+      Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0);
+    const endOfUtcDay = (d: Date): number =>
+      Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999);
+
+    const validHotelIds = Array.from(
+      new Set(items.map((i) => i.hotelId?.trim()).filter((id): id is string => Boolean(id)))
+    );
+    const validTimestamps = items
+      .map((i) => new Date(i.travelDate).getTime())
+      .filter((t) => Number.isFinite(t));
+
+    if (!agencyId || validHotelIds.length === 0 || validTimestamps.length === 0) {
       for (const item of items) {
-        resultMap.set(item.id, { matched: false, currency: "INR", costPrice: 0, priority: 0 });
+        resultMap.set(item.id, noMatchResult());
       }
       return resultMap;
     }
 
-    const timestamps = items.map((i) => new Date(i.travelDate).getTime()).filter((t) => !isNaN(t));
-    const minDate = timestamps.length > 0 ? new Date(Math.min(...timestamps)) : new Date();
-    const maxDate = timestamps.length > 0 ? new Date(Math.max(...timestamps)) : new Date();
+    const minDateStart = new Date(startOfUtcDay(new Date(Math.min(...validTimestamps))));
+    const maxDateEnd = new Date(endOfUtcDay(new Date(Math.max(...validTimestamps))));
 
     const candidates = await prisma.rateSheet.findMany({
       where: {
@@ -331,8 +348,8 @@ export const rateSheetService = {
         inventoryType: "HOTEL",
         status: "ACTIVE",
         archivedAt: null,
-        validFrom: { lte: maxDate },
-        validTo: { gte: minDate },
+        validFrom: { lte: maxDateEnd },
+        validTo: { gte: minDateStart },
       },
       include: {
         supplier: { select: { id: true, name: true } },
@@ -341,30 +358,63 @@ export const rateSheetService = {
     });
 
     for (const item of items) {
+      const hotelId = item.hotelId?.trim();
       const itemDate = new Date(item.travelDate);
-      const itemCandidates = candidates.filter(
-        (c) =>
-          c.hotelId === item.hotelId &&
-          new Date(c.validFrom) <= itemDate &&
-          new Date(c.validTo) >= itemDate
-      );
+      if (!hotelId || !Number.isFinite(itemDate.getTime())) {
+        resultMap.set(item.id, noMatchResult());
+        continue;
+      }
+
+      const itemDayStart = startOfUtcDay(itemDate);
+      const itemDayEnd = endOfUtcDay(itemDate);
+      const reqRoomType = item.roomType?.trim().toLowerCase() || "";
+      const reqMealPlan = item.mealPlan?.trim().toLowerCase() || "";
+
+      const itemCandidates = candidates.filter((c) => {
+        if (c.hotelId !== hotelId) return false;
+
+        const cFrom = new Date(c.validFrom);
+        const cTo = new Date(c.validTo);
+        if (!Number.isFinite(cFrom.getTime()) || !Number.isFinite(cTo.getTime())) {
+          return false;
+        }
+        if (startOfUtcDay(cFrom) > itemDayEnd || endOfUtcDay(cTo) < itemDayStart) {
+          return false;
+        }
+
+        const candRoomType = c.roomType?.trim().toLowerCase() || "";
+        if (reqRoomType && candRoomType && candRoomType !== reqRoomType) {
+          return false;
+        }
+
+        const candMealPlan = c.mealPlan?.trim().toLowerCase() || "";
+        if (reqMealPlan && candMealPlan && candMealPlan !== reqMealPlan) {
+          return false;
+        }
+
+        return true;
+      });
 
       if (itemCandidates.length === 0) {
-        resultMap.set(item.id, { matched: false, currency: "INR", costPrice: 0, priority: 0 });
+        resultMap.set(item.id, noMatchResult());
         continue;
       }
 
       const ranked = itemCandidates.map((c) => {
         let score = (c.priority || 0) * 10000;
-        if (item.roomType && c.roomType && c.roomType.toLowerCase() === item.roomType.toLowerCase()) {
+        const candRoomType = c.roomType?.trim().toLowerCase() || "";
+        const candMealPlan = c.mealPlan?.trim().toLowerCase() || "";
+
+        if (reqRoomType && candRoomType && candRoomType === reqRoomType) {
           score += 2000;
         }
-        if (item.mealPlan && c.mealPlan && c.mealPlan.toLowerCase() === item.mealPlan.toLowerCase()) {
+        if (reqMealPlan && candMealPlan && candMealPlan === reqMealPlan) {
           score += 1000;
         }
         const daysSpan = Math.max(
-            1,
-            (new Date(c.validTo).getTime() - new Date(c.validFrom).getTime()) / (1000 * 60 * 60 * 24)
+          1,
+          (endOfUtcDay(new Date(c.validTo)) - startOfUtcDay(new Date(c.validFrom))) /
+            (1000 * 60 * 60 * 24)
         );
         score -= Math.min(500, daysSpan);
 
@@ -374,6 +424,8 @@ export const rateSheetService = {
       ranked.sort((a, b) => b.score - a.score);
       const selected = ranked[0].candidate;
 
+      const parsedCostPrice = Number(selected.costPrice);
+
       resultMap.set(item.id, {
         matched: true,
         rateSheetId: selected.id,
@@ -382,18 +434,82 @@ export const rateSheetService = {
         seasonName: selected.seasonName,
         supplierId: selected.supplierId,
         supplierName: selected.supplier?.name,
-        currency: selected.currency,
-        costPrice: Number(selected.costPrice),
-        extraAdultRate: selected.extraAdultRate ? Number(selected.extraAdultRate) : null,
-        extraChildRate: selected.extraChildRate ? Number(selected.extraChildRate) : null,
-        taxPercentage: selected.taxPercentage ? Number(selected.taxPercentage) : null,
-        priority: selected.priority,
+        currency: selected.currency || "INR",
+        costPrice: Number.isFinite(parsedCostPrice) ? parsedCostPrice : 0,
+        extraAdultRate: selected.extraAdultRate !== null && selected.extraAdultRate !== undefined
+          ? Number(selected.extraAdultRate)
+          : null,
+        extraChildRate: selected.extraChildRate !== null && selected.extraChildRate !== undefined
+          ? Number(selected.extraChildRate)
+          : null,
+        taxPercentage: selected.taxPercentage !== null && selected.taxPercentage !== undefined
+          ? Number(selected.taxPercentage)
+          : null,
+        priority: selected.priority ?? 0,
         validFrom: selected.validFrom,
         validTo: selected.validTo,
       });
     }
 
     return resultMap;
+  },
+
+  /**
+   * Resolves non-financial room types and meal plan options defined in active RateSheets for a hotel.
+   * Excludes all pricing, tax, and supplier cost columns.
+   */
+  async getHotelRateOptions(
+    agencyId: string,
+    hotelId: string
+  ): Promise<{
+    roomTypes: string[];
+    mealPlans: string[];
+    combinations: Array<{ roomType: string | null; mealPlan: string | null }>;
+  }> {
+    const trimmedHotelId = hotelId?.trim();
+    if (!agencyId || !trimmedHotelId) {
+      return { roomTypes: [], mealPlans: [], combinations: [] };
+    }
+
+    const rows = await prisma.rateSheet.findMany({
+      where: {
+        agencyId,
+        hotelId: trimmedHotelId,
+        inventoryType: "HOTEL",
+        status: "ACTIVE",
+        archivedAt: null,
+      },
+      select: {
+        roomType: true,
+        mealPlan: true,
+      },
+      orderBy: [{ priority: "desc" }, { roomType: "asc" }, { mealPlan: "asc" }],
+    });
+
+    const roomTypesSet = new Map<string, string>();
+    const mealPlansSet = new Map<string, string>();
+    const combosSet = new Map<string, { roomType: string | null; mealPlan: string | null }>();
+
+    for (const row of rows) {
+      const rt = row.roomType?.trim() || null;
+      const mp = row.mealPlan?.trim() || null;
+      if (rt && !roomTypesSet.has(rt.toLowerCase())) {
+        roomTypesSet.set(rt.toLowerCase(), rt);
+      }
+      if (mp && !mealPlansSet.has(mp.toUpperCase())) {
+        mealPlansSet.set(mp.toUpperCase(), mp);
+      }
+      const comboKey = `${rt?.toLowerCase() ?? ""}::${mp?.toUpperCase() ?? ""}`;
+      if (!combosSet.has(comboKey)) {
+        combosSet.set(comboKey, { roomType: rt, mealPlan: mp });
+      }
+    }
+
+    return {
+      roomTypes: Array.from(roomTypesSet.values()),
+      mealPlans: Array.from(mealPlansSet.values()),
+      combinations: Array.from(combosSet.values()),
+    };
   },
 
   /**

@@ -22,7 +22,10 @@ export function CustomerNotificationBell() {
     }
     checkUnread();
 
-    const interval = setInterval(checkUnread, 30000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      checkUnread();
+    }, 30000);
     return () => {
       isMounted = false;
       clearInterval(interval);

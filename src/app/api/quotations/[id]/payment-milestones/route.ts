@@ -1,6 +1,7 @@
 import {
   enforceStaffPermission,
-apiCreated,
+  ValidationError,
+  apiCreated,
 apiSuccess,
 handleApiError,
 requireReadAccess,
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const context = await requireReadAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "QUOTATIONS", "VIEW");
     const { id } = await params;
+    if (!id?.trim() || id === "undefined" || id === "null") {
+      throw new ValidationError("Valid quotation ID is required.");
+    }
 
     const milestones = await quotationService.getPaymentMilestones(context.agencyId, id);
 
@@ -44,6 +48,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const context = await requireWriteAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "QUOTATIONS", "UPDATE");
     const { id } = await params;
+    if (!id?.trim() || id === "undefined" || id === "null") {
+      throw new ValidationError("Valid quotation ID is required.");
+    }
     const body = await validateJson(createPaymentMilestoneSchema, request);
 
     const milestone = await quotationService.createPaymentMilestone(context.agencyId, id, body);
@@ -63,6 +70,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const context = await requireWriteAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "QUOTATIONS", "UPDATE");
     const { id } = await params;
+    if (!id?.trim() || id === "undefined" || id === "null") {
+      throw new ValidationError("Valid quotation ID is required.");
+    }
     const { syncPaymentScheduleSchema } = await import("@/lib/validation/payment-milestone-schema");
     const body = await validateJson(syncPaymentScheduleSchema, request);
 

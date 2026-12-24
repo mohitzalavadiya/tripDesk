@@ -166,7 +166,7 @@ export function RevenueChart({ analytics, loading = false }: RevenueChartProps) 
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5 truncate">
-            Visual revenue trends, actual payment collections, and gross margin trajectory.
+            Booking revenue, payment collections &amp; gross margin trends.
           </p>
         </div>
 
@@ -259,8 +259,8 @@ export function RevenueChart({ analytics, loading = false }: RevenueChartProps) 
 
               {/* Gross Margin % */}
               <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider truncate">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] uppercase font-bold text-slate-500 tracking-wide whitespace-nowrap">
                     Gross Margin
                   </span>
                   <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 shrink-0">

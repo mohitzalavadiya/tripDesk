@@ -35,13 +35,13 @@ export function PipelineHealthCard({
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3 animate-pulse">
-        <div className="h-4 w-32 bg-slate-200 rounded" />
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="h-16 bg-slate-100 rounded-xl" />
-          <div className="h-16 bg-slate-100 rounded-xl" />
-          <div className="h-16 bg-slate-100 rounded-xl" />
-          <div className="h-16 bg-slate-100 rounded-xl" />
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2.5 animate-pulse">
+        <div className="h-3.5 w-40 bg-slate-200 rounded" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="h-14 bg-slate-100 rounded-xl" />
+          <div className="h-14 bg-slate-100 rounded-xl" />
+          <div className="h-14 bg-slate-100 rounded-xl" />
+          <div className="h-14 bg-slate-100 rounded-xl" />
         </div>
       </div>
     );
@@ -67,9 +67,11 @@ export function PipelineHealthCard({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3 min-w-0 overflow-hidden">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Activity className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="h-6 w-6 rounded-lg bg-teal-50 border border-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+            <Activity className="h-3.5 w-3.5" />
+          </span>
           <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider truncate">
             Pipeline Health &amp; Deal Velocity
           </h4>
@@ -78,54 +80,70 @@ export function PipelineHealthCard({
           href="/enquiries"
           className="text-[11px] font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-0.5 shrink-0 transition-colors whitespace-nowrap"
         >
-          <span>Pipeline</span>
+          <span>View Pipeline</span>
           <ArrowUpRight className="h-3 w-3" />
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {/* Metric 1: Average Deal Value */}
-        <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate">
-            <IndianRupee className="h-2.5 w-2.5 text-slate-400" />
-            <span>Avg Deal Size</span>
+        <div className="px-3 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/70 min-w-0 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block truncate">
+              Avg Deal Size
+            </span>
+            <strong className="text-sm sm:text-base font-mono font-black text-slate-900 block mt-0.5 tabular-nums truncate">
+              {formatRupees(avgDealSize)}
+            </strong>
           </div>
-          <strong className="text-sm font-mono font-black text-slate-900 block mt-1 tabular-nums truncate">
-            {formatRupees(avgDealSize)}
-          </strong>
+          <span className="h-7 w-7 rounded-lg bg-white border border-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
+            <IndianRupee className="h-3.5 w-3.5" />
+          </span>
         </div>
 
         {/* Metric 2: Pending Quotations */}
-        <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate">
-            <FileCheck className="h-2.5 w-2.5 text-indigo-500" />
-            <span>Awaiting Review</span>
+        <div className="px-3 py-2.5 rounded-xl bg-indigo-50/40 border border-indigo-100/80 min-w-0 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] uppercase font-bold text-indigo-700 tracking-wider block truncate">
+              Awaiting Review
+            </span>
+            <strong className="text-sm sm:text-base font-mono font-black text-indigo-950 block mt-0.5 tabular-nums truncate">
+              {pendingQuotations} {pendingQuotations === 1 ? "quote" : "quotes"}
+            </strong>
           </div>
-          <strong className="text-sm font-mono font-black text-indigo-950 block mt-1 tabular-nums truncate">
-            {pendingQuotations} {pendingQuotations === 1 ? "quote" : "quotes"}
-          </strong>
+          <span className="h-7 w-7 rounded-lg bg-white border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+            <FileCheck className="h-3.5 w-3.5" />
+          </span>
         </div>
 
         {/* Metric 3: Leads Without Action */}
-        <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate">
-            <Clock className="h-2.5 w-2.5 text-amber-500" />
-            <span>Needs Action</span>
+        <div className="px-3 py-2.5 rounded-xl bg-amber-50/40 border border-amber-100/80 min-w-0 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] uppercase font-bold text-amber-800 tracking-wider block truncate">
+              Needs Action
+            </span>
+            <strong className="text-sm sm:text-base font-mono font-black text-slate-900 block mt-0.5 tabular-nums truncate">
+              {crm?.leadsWithoutNextActionCount ?? 0} leads
+            </strong>
           </div>
-          <strong className="text-sm font-mono font-black text-slate-900 block mt-1 tabular-nums truncate">
-            {crm?.leadsWithoutNextActionCount ?? 0} leads
-          </strong>
+          <span className="h-7 w-7 rounded-lg bg-white border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+            <Clock className="h-3.5 w-3.5" />
+          </span>
         </div>
 
         {/* Metric 4: Urgent Follow-ups */}
-        <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate">
-            <ShieldAlert className="h-2.5 w-2.5 text-rose-500" />
-            <span>Urgent Follow-ups</span>
+        <div className="px-3 py-2.5 rounded-xl bg-rose-50/40 border border-rose-100/80 min-w-0 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[10px] uppercase font-bold text-rose-700 tracking-wider block truncate">
+              Urgent Follow-ups
+            </span>
+            <strong className="text-sm sm:text-base font-mono font-black text-rose-900 block mt-0.5 tabular-nums truncate">
+              {urgentFollowUps} due
+            </strong>
           </div>
-          <strong className="text-sm font-mono font-black text-slate-900 block mt-1 tabular-nums truncate">
-            {urgentFollowUps} due
-          </strong>
+          <span className="h-7 w-7 rounded-lg bg-white border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+            <ShieldAlert className="h-3.5 w-3.5" />
+          </span>
         </div>
       </div>
     </div>

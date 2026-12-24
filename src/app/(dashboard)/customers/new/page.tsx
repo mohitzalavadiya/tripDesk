@@ -176,7 +176,7 @@ function NewCustomerPageContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+      <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
         {isReadOnly && <ReadOnlyBanner moduleName="Customer Directory" />}
 
         <PageHeader
@@ -188,7 +188,7 @@ function NewCustomerPageContent() {
           ]}
         />
 
-        <div className="max-w-4xl mx-auto w-full">
+        <div className="w-full">
           {/* Live Duplicate Warning Banner */}
           {duplicateMatches.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-6 shadow-xs flex items-start gap-3.5">

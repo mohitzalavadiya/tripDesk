@@ -45,7 +45,6 @@ interface EnquiryTableProps {
   updatingIds?: Record<string, boolean>;
   onStatusChange?: (id: string, status: EnquiryStatus) => void;
   onConvertTrip?: (id: string) => void;
-  onArchive?: (id: string, enquiryNumber: string) => void;
   onQuickLog?: (enquiry: EnquiryWithRelations) => void;
   onAssign?: (enquiry: EnquiryWithRelations) => void;
 }
@@ -81,7 +80,6 @@ export function EnquiryTable({
   updatingIds,
   onStatusChange,
   onConvertTrip,
-  onArchive,
   onQuickLog,
   onAssign,
 }: EnquiryTableProps) {
@@ -353,17 +351,6 @@ export function EnquiryTable({
                             >
                               <Compass className="mr-2 h-3.5 w-3.5 text-indigo-500" />
                               Convert to Trip
-                            </DropdownMenuItem>
-                          )}
-
-                          {onArchive && (
-                            <DropdownMenuItem
-                              onClick={() => onArchive(enq.id, enq.enquiryNumber)}
-                              disabled={isReadOnly}
-                              className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md"
-                            >
-                              <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                              Archive Enquiry
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuGroup>

@@ -177,7 +177,6 @@ interface EnquiryPipelineProps {
   isReadOnly?: boolean;
   updatingIds?: Record<string, boolean>;
   onStatusChange?: (id: string, status: EnquiryStatus) => void | Promise<void>;
-  onArchive?: (id: string, enquiryNumber: string) => void;
   onConvertTrip?: (id: string) => void;
   onRefresh?: () => void;
   onAssign?: (enquiry: EnquiryWithRelations) => void;
@@ -983,7 +982,6 @@ export function EnquiryPipeline({
   updatingIds,
   onStatusChange,
   onConvertTrip,
-  onArchive,
   onRefresh,
   onAssign,
 }: EnquiryPipelineProps) {

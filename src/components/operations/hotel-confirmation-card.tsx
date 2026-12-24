@@ -107,7 +107,7 @@ export function HotelConfirmationCard({
     >
       {/* ─── CARD HEADER ─────────────────────────────────────────────────── */}
       <div className="flex flex-col min-[360px]:flex-row items-start min-[360px]:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-3">
-        <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+        <div className="flex items-start gap-2.5 sm:gap-3 w-full min-w-0">
           <div
             className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center font-bold text-sm shrink-0 mt-0.5 ${
               status === ConfirmationStatus.CONFIRMED
@@ -124,9 +124,9 @@ export function HotelConfirmationCard({
             <Hotel className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
 
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <h4 className="font-bold text-sm sm:text-base text-slate-900 truncate">
+          <div className="space-y-0.5 flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+              <h4 className="font-bold text-sm sm:text-base text-slate-900 break-words min-w-0">
                 {hotelName}
               </h4>
               <span className="text-[10.5px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 whitespace-nowrap">
@@ -515,17 +515,11 @@ export function HotelConfirmationCard({
             </>
           )}
 
-          {/* CANCELLED ACTIONS */}
+          {/* CANCELLED ACTIONS (Permanent) */}
           {status === ConfirmationStatus.CANCELLED && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isReadOnly}
-              onClick={() => onOpenDialog(hotelConfirmation, "CONFIRM")}
-              className="text-xs font-bold h-8 px-3 text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Re-instate / Confirm
-            </Button>
+            <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1">
+              Cancelled (Permanent)
+            </span>
           )}
         </div>
       </div>

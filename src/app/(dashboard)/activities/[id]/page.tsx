@@ -119,23 +119,6 @@ export default function ActivityProfilePage() {
     return `${base} ${err ? "border-red-500 focus-visible:ring-red-500" : ""}`;
   };
 
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-
-  // Archive action
-  const handleArchive = async () => {
-    try {
-      setIsArchiving(true);
-      await activityClient.archiveActivity(activityId);
-      toast.success("Activity archived successfully.");
-      setConfirmOpen(false);
-      router.push("/activities");
-    } catch (err: any) {
-      toast.error(getErrorMessage(err, "We couldn't archive the activity. Please try again."));
-    } finally {
-      setIsArchiving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
@@ -163,66 +146,46 @@ export default function ActivityProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Activity Profile" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10">
-            <div className="flex items-center gap-2.5">
-              <Link
-                href="/activities"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-              </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-purple-50 text-purple-700 border border-purple-100">
-                <Ticket className="h-3 w-3 text-purple-500" />
-                Activity Master Profile
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+        {/* Compact Activity Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/activities"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+              title="Back to Activities"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">
                 {activity.name}
               </h1>
-            </div>
-
-            {/* Micro details */}
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
               {activity.destination ? (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
-                  <Compass className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md">
+                  <Compass className="h-3 w-3 text-emerald-600" />
                   {activity.destination.name}
                   {activity.destination.state ? ` (${activity.destination.state})` : ""}
                 </span>
               ) : (
-                <span className="text-slate-400 italic">No assigned destination</span>
+                <span className="text-xs text-slate-400 italic">No assigned destination</span>
               )}
             </div>
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2.5 z-10">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               size="sm"
               disabled={isReadOnly}
               onClick={() => setIsEditActivityOpen(true)}
-              className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+              className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
-              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit Activity
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly || isArchiving}
-              onClick={() => setConfirmOpen(true)}
-              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Archive className="h-3.5 w-3.5 mr-1 text-rose-500" />
-              {isArchiving ? "Archiving..." : "Archive"}
+              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit
             </Button>
           </div>
         </div>
@@ -353,19 +316,6 @@ export default function ActivityProfilePage() {
           </DialogContent>
         </Dialog>
 
-        {/* Confirmation Dialog */}
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={(open) => {
-            if (!open && !isArchiving) setConfirmOpen(false);
-          }}
-          title="Archive activity?"
-          description={`Are you sure you want to archive "${activity?.name}"? Historical trip assignments will remain intact.`}
-          confirmText="Archive Activity"
-          variant="destructive"
-          loading={isArchiving}
-          onConfirm={handleArchive}
-        />
       </div>
     </div>
   );

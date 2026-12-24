@@ -107,82 +107,80 @@ export default function TripCostingDedicatedPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Trip Costing Engine" />}
 
-        {/* Back Link */}
-        <div>
-          <Link
-            href={`/trips/${tripId}`}
-            className="inline-flex items-center text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors gap-1.5"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Trip Workspace ({costing.tripTitle})</span>
-          </Link>
-        </div>
+        {/* Compact Costing Header Card */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <Link
+                href={`/trips/${tripId}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+                title={`Back to Trip Workspace (${costing.tripTitle})`}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </Link>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">
+                    Supplier Cost Aggregation Sheet
+                  </h1>
+                  <span className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-100/80 px-1.5 py-0.5 rounded-md">
+                    {costing.tripNumber}
+                  </span>
+                </div>
 
-        {/* Hero Command Card */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-7 shadow-xs relative overflow-hidden flex flex-col gap-5">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 z-10">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-100/80 px-2 py-0.5 rounded-md">
-                  {costing.tripNumber} · FINANCIAL COSTING ENGINE
-                </span>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                Supplier Cost Aggregation Sheet
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 pt-0.5">
-                <span className="flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5 text-slate-400" />
-                  {costing.customer.name} ({costing.travelersCount} Pax)
-                </span>
-                <span className="text-slate-300">•</span>
-                <span className="flex items-center gap-1 font-semibold text-slate-800">
-                  {costing.hotels.length} Stays • {costing.vehicles.length} Vehicles • {costing.activities.length} Tours
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-600">
+                  <span className="flex items-center gap-1">
+                    <Users className="h-3 w-3 text-slate-400" />
+                    {costing.customer.name} ({costing.travelersCount} Pax)
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-semibold text-slate-800">
+                    {costing.hotels.length} Stays • {costing.vehicles.length} Vehicles • {costing.activities.length} Tours
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
+                size="sm"
                 onClick={() => router.push(`/trips/${tripId}/quotation`)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1.5 cursor-pointer"
               >
-                <FileText className="h-4 w-4" />
+                <FileText className="h-3.5 w-3.5" />
                 Go to Quotation Proposal
               </Button>
             </div>
           </div>
 
           {/* Top Stat Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 space-y-0.5">
               <span className="text-[10px] uppercase font-bold text-slate-500">Accommodation Cost</span>
-              <strong className="text-lg text-slate-900 block">{formatCurrency(costing.hotelsTotal)}</strong>
-              <span className="text-[11px] text-slate-500">{costing.hotels.length} reservations</span>
+              <strong className="text-base text-slate-900 block">{formatCurrency(costing.hotelsTotal)}</strong>
+              <span className="text-[10px] text-slate-500">{costing.hotels.length} reservations</span>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-1">
+            <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 space-y-0.5">
               <span className="text-[10px] uppercase font-bold text-slate-500">Transportation Cost</span>
-              <strong className="text-lg text-slate-900 block">{formatCurrency(costing.vehiclesTotal)}</strong>
-              <span className="text-[11px] text-slate-500">{costing.vehicles.length} vehicle assignments</span>
+              <strong className="text-base text-slate-900 block">{formatCurrency(costing.vehiclesTotal)}</strong>
+              <span className="text-[10px] text-slate-500">{costing.vehicles.length} vehicle assignments</span>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-1">
+            <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 space-y-0.5">
               <span className="text-[10px] uppercase font-bold text-slate-500">Activities & Tours</span>
-              <strong className="text-lg text-slate-900 block">{formatCurrency(costing.activitiesTotal)}</strong>
-              <span className="text-[11px] text-slate-500">{costing.activities.length} excursion passes</span>
+              <strong className="text-base text-slate-900 block">{formatCurrency(costing.activitiesTotal)}</strong>
+              <span className="text-[10px] text-slate-500">{costing.activities.length} excursion passes</span>
             </div>
 
-            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 space-y-1">
+            <div className="bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 space-y-0.5">
               <span className="text-[10px] uppercase font-bold text-indigo-700">Total Supplier Outlay</span>
-              <strong className="text-xl text-indigo-900 block font-black">{formatCurrency(costing.subtotal)}</strong>
-              <span className="text-[11px] text-indigo-600">Base Net Payable</span>
+              <strong className="text-lg text-indigo-900 block font-black">{formatCurrency(costing.subtotal)}</strong>
+              <span className="text-[10px] text-indigo-600">Base Net Payable</span>
             </div>
           </div>
         </div>

@@ -17,6 +17,7 @@ TopDestinationItem,
 UpcomingDepartureItem,
 } from "@/lib/services/dashboard-service";
 import { DashboardFilterInput } from "@/lib/validation/dashboard-schema";
+import { CACHE_TTL, cachedFetchJson } from "./request-cache";
 
 export interface DashboardApiResponse {
   summary: DashboardExecutiveSummary;
@@ -77,90 +78,114 @@ export class DashboardClient {
    * Consolidated Executive Summary & Overview
    */
   async getSummary(filter?: DashboardFilterInput): Promise<DashboardApiResponse> {
-    const res = await fetch(`${this.baseUrl}/summary${this.buildQueryString(filter)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `${this.baseUrl}/summary${this.buildQueryString(filter)}`;
+    return cachedFetchJson<DashboardApiResponse>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      bypassCache: filter?.refresh === "true",
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to fetch executive dashboard metrics.");
+        }
+        return json.data;
+      },
     });
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to fetch executive dashboard metrics.");
-    }
-
-    return json.data;
   }
 
   /**
    * Sales Funnel & Pipeline Analytics
    */
   async getSales(filter?: DashboardFilterInput): Promise<DashboardSalesApiResponse> {
-    const res = await fetch(`${this.baseUrl}/sales${this.buildQueryString(filter)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `${this.baseUrl}/sales${this.buildQueryString(filter)}`;
+    return cachedFetchJson<DashboardSalesApiResponse>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      bypassCache: filter?.refresh === "true",
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to fetch sales analytics.");
+        }
+        return json.data;
+      },
     });
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to fetch sales analytics.");
-    }
-
-    return json.data;
   }
 
   /**
    * Finance, Receivables & Profitability
    */
   async getFinance(filter?: DashboardFilterInput): Promise<DashboardFinanceApiResponse> {
-    const res = await fetch(`${this.baseUrl}/finance${this.buildQueryString(filter)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `${this.baseUrl}/finance${this.buildQueryString(filter)}`;
+    return cachedFetchJson<DashboardFinanceApiResponse>(url, {
+      ttlMs: CACHE_TTL.FINANCIAL,
+      bypassCache: filter?.refresh === "true",
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to fetch financial analytics.");
+        }
+        return json.data;
+      },
     });
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to fetch financial analytics.");
-    }
-
-    return json.data;
   }
 
   /**
    * Operations & Upcoming Departures
    */
   async getOperations(limit = 15): Promise<DashboardOperationsApiResponse> {
-    const res = await fetch(`${this.baseUrl}/operations?limit=${limit}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `${this.baseUrl}/operations?limit=${limit}`;
+    return cachedFetchJson<DashboardOperationsApiResponse>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to fetch operations analytics.");
+        }
+        return json.data;
+      },
     });
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to fetch operations analytics.");
-    }
-
-    return json.data;
   }
 
   /**
    * CRM & Communications Health
    */
   async getCRM(filter?: DashboardFilterInput): Promise<DashboardCRMApiResponse> {
-    const res = await fetch(`${this.baseUrl}/crm${this.buildQueryString(filter)}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
+    const url = `${this.baseUrl}/crm${this.buildQueryString(filter)}`;
+    return cachedFetchJson<DashboardCRMApiResponse>(url, {
+      ttlMs: CACHE_TTL.OPERATIONAL,
+      bypassCache: filter?.refresh === "true",
+      fetcher: async () => {
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to fetch CRM analytics.");
+        }
+        return json.data;
+      },
     });
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to fetch CRM analytics.");
-    }
-
-    return json.data;
   }
 
   /**

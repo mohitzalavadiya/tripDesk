@@ -36,6 +36,7 @@ export const PAYMENT_SCALAR_SELECT = {
   voidedAt: true,
   voidedBy: true,
   archivedAt: true,
+  serviceCancellationId: true,
   createdAt: true,
   updatedAt: true,
 } as const;

@@ -365,8 +365,11 @@ export function QuickLogModal({
             <Input
               id="interaction-outcome"
               placeholder="e.g. Discussed 5-star packages, client asked for revised quotes"
-              value={outcome}
-              onChange={(e) => setOutcome(e.target.value)}
+              value={OUTCOME_PRESETS.find((p) => p.code === outcome)?.label ?? outcome}
+              onChange={(e) => {
+                const match = OUTCOME_PRESETS.find((p) => p.label === e.target.value);
+                setOutcome(match ? match.code : e.target.value);
+              }}
               className="text-xs h-9 bg-white"
             />
 

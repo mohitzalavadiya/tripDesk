@@ -33,10 +33,15 @@ import {
   STALE_THRESHOLD_DAYS,
   stripIdempotencyMarker,
 } from "@/lib/utils/crm-urgency";
+import {
+  formatDestinationSummaryFromIds,
+  matchDestinationIdsFromText,
+} from "@/lib/utils/destination-matching";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/api/errors";
 import "server-only";
 import { communicationService } from "./communication-service";
 import { evaluateRepeatCustomerStatus } from "./customer-service";
+import { syncFromEnquiryStatus } from "./lifecycle-sync-service";
 import { followUpService } from "./follow-up-service";
 import { internalNotificationService } from "./internal-notification-service";
 import { tripService } from "./trip-service";
@@ -131,6 +136,37 @@ export interface CrmDashboardStats {
     conversionRate: number;
   };
   sourcesSummary: { source: string; count: number }[];
+}
+
+async function resolveActiveDestinationsSummary(
+  db: Prisma.TransactionClient | typeof prisma,
+  agencyId: string,
+  destinationIds: string[]
+): Promise<{ ids: string[]; summary: string }> {
+  const uniqueIds = Array.from(new Set(destinationIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    throw new ValidationError("At least one destination is required.");
+  }
+
+  const found = await db.destination.findMany({
+    where: {
+      id: { in: uniqueIds },
+      agencyId,
+      status: "ACTIVE",
+    },
+    select: { id: true, name: true },
+  });
+
+  if (found.length !== uniqueIds.length) {
+    throw new ValidationError(
+      "One or more selected destinations do not exist, are inactive, or belong to another agency."
+    );
+  }
+
+  return {
+    ids: uniqueIds,
+    summary: formatDestinationSummaryFromIds(uniqueIds, found),
+  };
 }
 
 export const enquiryService = {
@@ -541,6 +577,15 @@ export const enquiryService = {
         await (tx as any).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`enquiry-num:${agencyId}`}))`;
       }
 
+      let resolvedDestination = data.destination?.trim() || "";
+      if (data.destinationIds && data.destinationIds.length > 0 && typeof tx.destination?.findMany === "function") {
+        const resolved = await resolveActiveDestinationsSummary(tx, agencyId, data.destinationIds);
+        resolvedDestination = resolved.summary;
+      }
+      if (!resolvedDestination) {
+        throw new ValidationError("Destination is required.");
+      }
+
       const enquiryNumber = await this.generateNextEnquiryNumber(agencyId, tx as Prisma.TransactionClient);
 
       const created = await tx.enquiry.create({
@@ -548,8 +593,8 @@ export const enquiryService = {
           agencyId,
           customerId: data.customerId,
           enquiryNumber,
-          title: data.title || `${data.destination} Trip`,
-          destination: data.destination,
+          title: data.title?.trim() || `${resolvedDestination} Trip`,
+          destination: resolvedDestination,
           origin: data.origin,
           startDate: data.startDate ? new Date(data.startDate) : null,
           endDate: data.endDate ? new Date(data.endDate) : null,
@@ -569,7 +614,8 @@ export const enquiryService = {
           specialRequirements: data.specialRequirements,
           notes: data.notes,
           internalNotes: data.internalNotes,
-          assignedTo: data.assignedTo,
+          assignedTo: actor?.userName?.trim() || null,
+          assignedToUserId: actor?.userId || null,
           nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
         },
         include: {
@@ -685,7 +731,12 @@ export const enquiryService = {
 
     if (data.customerId !== undefined) updateData.customer = { connect: { id: data.customerId } };
     if (data.title !== undefined) updateData.title = data.title;
-    if (data.destination !== undefined) updateData.destination = data.destination;
+    if (data.destinationIds && data.destinationIds.length > 0) {
+      const resolved = await resolveActiveDestinationsSummary(prisma, agencyId, data.destinationIds);
+      updateData.destination = resolved.summary;
+    } else if (data.destination !== undefined) {
+      updateData.destination = data.destination;
+    }
     if (data.origin !== undefined) updateData.origin = data.origin;
     if (data.startDate !== undefined) updateData.startDate = data.startDate ? new Date(data.startDate) : null;
     if (data.endDate !== undefined) updateData.endDate = data.endDate ? new Date(data.endDate) : null;
@@ -752,15 +803,27 @@ export const enquiryService = {
       }
     }
 
-    const updated = await prisma.enquiry.update({
-      where: { id: enquiryId },
-      data: updateData,
-      include: {
-        customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
-        convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
-        convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
-        followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.enquiry.update({
+        where: { id: enquiryId },
+        data: updateData,
+        include: {
+          customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
+          convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
+          convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
+          followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
+        },
+      });
+
+      if (data.status) {
+        await syncFromEnquiryStatus(tx, {
+          agencyId,
+          enquiryId,
+          enquiryStatus: data.status,
+        });
+      }
+
+      return res;
     });
 
     // Detect changed fields and record audit history
@@ -918,6 +981,22 @@ export const enquiryService = {
           ? new Date(lockedEnquiry.endDate)
           : new Date(startDate.getTime() + 86400000 * 5); // 5 days default
 
+        let resolvedDestinationIds: string[] = [];
+        if (data?.destinationIds && data.destinationIds.length > 0) {
+          resolvedDestinationIds = Array.from(
+            new Set(data.destinationIds.map((id) => id.trim()).filter(Boolean))
+          );
+        } else if (lockedEnquiry.destination && typeof tx.destination?.findMany === "function") {
+          const activeDestinations = await tx.destination.findMany({
+            where: { agencyId, status: "ACTIVE" },
+            select: { id: true, name: true },
+          });
+          resolvedDestinationIds = matchDestinationIdsFromText(
+            lockedEnquiry.destination,
+            activeDestinations
+          );
+        }
+
         // 3. Create Trip within the SAME transaction tx
         const createdTrip = await tripService.createTrip(
           agencyId,
@@ -927,6 +1006,9 @@ export const enquiryService = {
             startDate: startDate,
             endDate: endDate,
             status: "DRAFT",
+            ...(resolvedDestinationIds.length > 0
+              ? { destinationIds: resolvedDestinationIds }
+              : {}),
             notes: data?.notes || lockedEnquiry.notes || `Created from Enquiry ${lockedEnquiry.enquiryNumber}.`,
           },
           tx
@@ -1533,15 +1615,27 @@ export const enquiryService = {
       updateData.notes = `${existingNotes}[Stage changed to ${data.status}]: ${data.notes}`;
     }
 
-    const updated = await prisma.enquiry.update({
-      where: { id: enquiryId },
-      data: updateData,
-      include: {
-        customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
-        convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
-        convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
-        followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.enquiry.update({
+        where: { id: enquiryId },
+        data: updateData,
+        include: {
+          customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
+          convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
+          convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
+          followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
+        },
+      });
+
+      if (data.status) {
+        await syncFromEnquiryStatus(tx, {
+          agencyId,
+          enquiryId,
+          enquiryStatus: data.status,
+        });
+      }
+
+      return res;
     });
 
     if (actor?.userId || actor?.userName) {

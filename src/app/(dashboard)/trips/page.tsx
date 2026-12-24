@@ -300,30 +300,6 @@ export default function TripsPage() {
 
   const isFilterActive = search.trim() !== "" || statusFilter !== "ALL";
 
-  // Handle trip archive / soft delete
-  const handleArchive = async (id: string, title: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Trip modifications are restricted to read-only mode.");
-      return;
-    }
-
-    try {
-      setArchivingId(id);
-      await tripClient.archiveTrip(id);
-      toast.success(`Trip "${title}" archived successfully.`);
-      await fetchTrips(true);
-    } catch (err: any) {
-      if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
-        setIsReadOnly(true);
-        toast.error("Subscription expired. Trip modifications are restricted.");
-      } else {
-        toast.error(err?.message || "Failed to archive trip.");
-      }
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
   const formatDate = (dateStr: string | Date) => {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return String(dateStr);
@@ -353,65 +329,61 @@ export default function TripsPage() {
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Subscription Warning Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Trip Workspaces" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
+        {/* Compact Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-full bg-gradient-to-l from-indigo-50/70 via-indigo-50/20 to-transparent pointer-events-none" />
 
           {/* Left Title & Telemetry */}
-          <div className="space-y-3 z-10 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
+          <div className="space-y-1 z-10 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0 whitespace-nowrap">
                 <Compass className="h-3 w-3 text-indigo-500 shrink-0" />
-                Operations & Itineraries
+                Trips & Itineraries
               </span>
               <span className="text-slate-300 hidden xs:inline">•</span>
               <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-                {pagination.total} total trips
+                {pagination.total} trips
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-100">
+                <Plane className="h-2.5 w-2.5 text-amber-600 shrink-0" />
+                {stats.running} Running
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
+                <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
+                {stats.confirmed} Confirmed
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-50 text-blue-800 border border-blue-100">
+                <Clock className="h-2.5 w-2.5 text-blue-600 shrink-0" />
+                {stats.planning} Planning
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 text-slate-600">
+                <Luggage className="h-2.5 w-2.5 text-slate-500 shrink-0" />
+                Page {pagination.page}/{pagination.totalPages}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
                 Trip Workspaces
               </h1>
-              <span className="text-xs font-medium text-slate-500 hidden sm:inline-block">
-                Travel itineraries, passenger management, costing, and day-wise schedules
+              <span className="text-xs font-medium text-slate-500 hidden md:inline-block">
+                Itineraries, travelers, costing, and day-wise schedules
               </span>
-            </div>
-
-            {/* Micro-Telemetry Stat Badges */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1 text-xs">
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-amber-50 text-amber-800 font-medium border border-amber-100/60 text-[11px] sm:text-xs">
-                <Plane className="h-3 w-3 text-amber-600 animate-pulse shrink-0" />
-                <span className="font-bold text-amber-950">{stats.running}</span> Travelling Now
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-medium border border-emerald-100/60 text-[11px] sm:text-xs">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
-                <span className="font-bold text-emerald-950">{stats.confirmed}</span> Confirmed Bookings
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-blue-50 text-blue-800 font-medium border border-blue-100/60 text-[11px] sm:text-xs">
-                <Clock className="h-3 w-3 text-blue-600 shrink-0" />
-                <span className="font-bold text-blue-950">{stats.planning}</span> In Planning
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg bg-slate-100/80 text-slate-700 font-medium text-[11px] sm:text-xs">
-                <Luggage className="h-3 w-3 text-slate-500 shrink-0" />
-                <span className="font-bold text-slate-900">Page {pagination.page}</span> of {pagination.totalPages}
-              </div>
             </div>
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-3 z-10 w-full sm:w-auto lg:self-center">
+          <div className="flex items-center gap-2 z-10 w-full sm:w-auto lg:self-center">
             <Button
               onClick={handleNewTrip}
               disabled={isReadOnly}
-              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8.5 px-3.5 rounded-lg shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
             >
-              <Plus className="h-4 w-4 shrink-0" />
+              <Plus className="h-3.5 w-3.5 shrink-0" />
               New Trip
             </Button>
           </div>
@@ -620,14 +592,6 @@ export default function TripsPage() {
                                   >
                                     <Eye className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                     Open Workspace
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => handleArchive(trip.id, trip.title)}
-                                    disabled={isReadOnly || archivingId === trip.id}
-                                    className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                  >
-                                    <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                    {archivingId === trip.id ? "Archiving..." : "Archive Trip"}
                                   </DropdownMenuItem>
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>
