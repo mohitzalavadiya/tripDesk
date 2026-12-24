@@ -1,9 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { ApiError, NotFoundError, ValidationError, ForbiddenError } from "@/lib/api/errors";
 import {
+  canAccessFinanceCommercialMargins,
+  canAccessSupplierDisbursements,
   DEFAULT_STAFF_PERMISSIONS,
   evaluateStaffPermission,
   normalizeStaffPermissions,
+  PAGE_PERMISSIONS_REGISTRY,
   StaffPermissionsProfileMap,
 } from "@/lib/auth/permissions";
 import { agencyAuditService } from "./agency-audit-service";
@@ -112,11 +115,12 @@ export const staffPermissionService = {
   },
 
   /**
-   * Updates a staff member's permissions with audit logging and invariant enforcement.
+   * Updates a staff member's permissions with audit logging, hierarchy, and anti-escalation invariants.
    * Invariants:
-   * 1. Cannot modify own permissions.
-   * 2. View is a strict prerequisite: if view is false, child actions cannot be true.
-   * 3. Target must be an AGENCY_STAFF user in the same agency.
+   * 1. Cannot modify own permissions or modify non-staff (AGENCY_OWNER / PLATFORM_OWNER) accounts.
+   * 2. Delegated staff with TEAM.managePermissions cannot grant permissions they do not themselves hold.
+   * 3. View is a strict prerequisite: if view is false, child actions cannot be true.
+   * 4. Target must be an AGENCY_STAFF user in the same agency.
    */
   async updateStaffPermissions(
     agencyId: string,
@@ -127,9 +131,17 @@ export const staffPermissionService = {
     prismaClient?: any
   ): Promise<StaffPermissionsProfileMap> {
     let client: any = prisma;
-    let metadata: { ipAddress?: string | null; userAgent?: string | null } | undefined;
+    let metadata:
+      | { ipAddress?: string | null; userAgent?: string | null; actorRole?: string }
+      | undefined;
 
-    if (metadataOrClient && (metadataOrClient.user || metadataOrClient.staffPermissionProfile || metadataOrClient.agencyAuditLog || metadataOrClient.$transaction)) {
+    if (
+      metadataOrClient &&
+      (metadataOrClient.user ||
+        metadataOrClient.staffPermissionProfile ||
+        metadataOrClient.agencyAuditLog ||
+        metadataOrClient.$transaction)
+    ) {
       client = metadataOrClient;
       metadata = undefined;
     } else {
@@ -137,24 +149,69 @@ export const staffPermissionService = {
       client = prismaClient || prisma;
     }
 
-    if (targetUserId === actorUserId) {
-      throw new ValidationError("Agency Owners cannot modify their own administrative permissions.");
+    // Resolve and validate actor if user.findUnique is available (always true in Prisma and route tests)
+    let actorRecord:
+      | { id: string; agencyId: string | null; role: string; isActive?: boolean; deactivatedAt?: Date | null }
+      | null = null;
+    if (client.user?.findUnique) {
+      actorRecord = await client.user.findUnique({
+        where: { id: actorUserId },
+        select: { id: true, agencyId: true, role: true, isActive: true, deactivatedAt: true },
+      });
+      if (
+        !actorRecord ||
+        actorRecord.agencyId !== agencyId ||
+        actorRecord.isActive === false ||
+        Boolean(actorRecord.deactivatedAt)
+      ) {
+        throw new ForbiddenError("Your account does not have active access to manage staff permissions.");
+      }
+      if (actorRecord.role !== "AGENCY_OWNER" && actorRecord.role !== "AGENCY_STAFF") {
+        throw new ForbiddenError("Only authorized agency members can manage staff permissions.");
+      }
     }
 
-    const targetUser = client.user?.findFirst ? await client.user.findFirst({
-      where: { id: targetUserId, agencyId, role: "AGENCY_STAFF" },
-      select: { id: true, name: true, email: true },
-    }) : { id: targetUserId };
+    const effectiveActorRole = metadata?.actorRole || actorRecord?.role;
+    if (effectiveActorRole && effectiveActorRole !== "AGENCY_OWNER" && effectiveActorRole !== "AGENCY_STAFF") {
+      throw new ForbiddenError("Platform or external accounts cannot manage agency staff permissions.");
+    }
 
-    if (!targetUser) {
+    let actorGrants: StaffPermissionsProfileMap | null = null;
+    if (effectiveActorRole === "AGENCY_STAFF") {
+      actorGrants = await this.getStaffPermissions(agencyId, actorUserId, client);
+      if (!evaluateStaffPermission("AGENCY_STAFF", actorGrants, "TEAM", "managePermissions")) {
+        throw new ForbiddenError("You do not have permission to manage staff permission profiles.");
+      }
+    }
+
+    if (targetUserId === actorUserId) {
+      throw new ValidationError("You cannot modify your own permissions.");
+    }
+
+    const targetUser = client.user?.findFirst
+      ? await client.user.findFirst({
+          where: { id: targetUserId, agencyId },
+          select: { id: true, agencyId: true, role: true, name: true, email: true },
+        })
+      : { id: targetUserId, agencyId, role: "AGENCY_STAFF" };
+
+    if (!targetUser || (targetUser.agencyId && targetUser.agencyId !== agencyId)) {
       throw new NotFoundError("Target staff member");
+    }
+
+    if (targetUser.role === "PLATFORM_OWNER" || targetUser.role === "AGENCY_OWNER") {
+      throw new ForbiddenError("Agency Owner and Platform Owner accounts cannot have their permissions modified.");
+    }
+
+    if (targetUser.role && targetUser.role !== "AGENCY_STAFF") {
+      throw new ForbiddenError("Only agency staff accounts can be managed.");
     }
 
     // Sanitize and enforce invariants via canonical normalizer
     const sanitized = normalizeStaffPermissions(permissionsInput);
 
-    // Fetch prior state for auditing
-    let priorPermissions = DEFAULT_STAFF_PERMISSIONS;
+    // Fetch prior state for auditing and anti-escalation diffing
+    let priorPermissions: StaffPermissionsProfileMap = DEFAULT_STAFF_PERMISSIONS;
     try {
       if (client.staffPermissionProfile?.findUnique) {
         const existing = await client.staffPermissionProfile.findUnique({
@@ -165,6 +222,35 @@ export const staffPermissionService = {
         }
       }
     } catch {}
+
+    // Anti-escalation guard: delegated AGENCY_STAFF cannot newly grant any permission they do not hold
+    if (effectiveActorRole === "AGENCY_STAFF" && actorGrants) {
+      for (const [moduleKey, modPerms] of Object.entries(sanitized)) {
+        if (!modPerms || typeof modPerms !== "object") continue;
+        for (const [actionKey, requestedVal] of Object.entries(modPerms)) {
+          if (requestedVal !== true) continue;
+          const alreadyValidOnTarget = evaluateStaffPermission(
+            "AGENCY_STAFF",
+            priorPermissions,
+            moduleKey,
+            actionKey
+          );
+          if (alreadyValidOnTarget) continue;
+
+          const actorHolds = evaluateStaffPermission(
+            "AGENCY_STAFF",
+            actorGrants,
+            moduleKey,
+            actionKey
+          );
+          if (!actorHolds) {
+            throw new ForbiddenError(
+              `Cannot grant ${moduleKey}.${actionKey}: you cannot delegate a permission you do not hold.`
+            );
+          }
+        }
+      }
+    }
 
     const hasTable = await checkHasStaffPermissionProfileTable(client);
     if (!hasTable) {
@@ -208,7 +294,8 @@ export const staffPermissionService = {
   },
 
   /**
-   * Resets a staff member's permissions to the standard least-privilege defaults.
+   * Resets a staff member's permissions to the standard least-privilege defaults,
+   * bounded by the actor's own authority when executed by delegated staff.
    */
   async resetToDefaultPermissions(
     agencyId: string,
@@ -217,6 +304,65 @@ export const staffPermissionService = {
     metadataOrClient?: any,
     prismaClient?: any
   ): Promise<StaffPermissionsProfileMap> {
+    const hasClientArg = Boolean(
+      metadataOrClient &&
+        (metadataOrClient.user ||
+          metadataOrClient.staffPermissionProfile ||
+          metadataOrClient.agencyAuditLog ||
+          metadataOrClient.$transaction)
+    );
+    const client = hasClientArg ? metadataOrClient : prismaClient || prisma;
+    const actorRoleHint = !hasClientArg ? metadataOrClient?.actorRole : undefined;
+
+    let actorRole = actorRoleHint;
+    if (!actorRole && client.user?.findUnique) {
+      const actor = await client.user.findUnique({
+        where: { id: actorUserId },
+        select: { role: true },
+      });
+      actorRole = actor?.role;
+    }
+
+    if (actorRole === "AGENCY_STAFF") {
+      const actorGrants = await this.getStaffPermissions(agencyId, actorUserId, client);
+      if (!evaluateStaffPermission("AGENCY_STAFF", actorGrants, "TEAM", "managePermissions")) {
+        throw new ForbiddenError("You do not have permission to reset staff permission profiles.");
+      }
+      let priorPermissions: StaffPermissionsProfileMap = DEFAULT_STAFF_PERMISSIONS;
+      try {
+        if (client.staffPermissionProfile?.findUnique) {
+          const existing = await client.staffPermissionProfile.findUnique({
+            where: { userId: targetUserId },
+          });
+          if (existing?.permissions) {
+            priorPermissions = existing.permissions as StaffPermissionsProfileMap;
+          }
+        }
+      } catch {}
+
+      const boundedDefaults: StaffPermissionsProfileMap = {};
+      for (const page of PAGE_PERMISSIONS_REGISTRY) {
+        const modDefaults = DEFAULT_STAFF_PERMISSIONS[page.moduleKey] || {};
+        const modPrior = priorPermissions[page.moduleKey] || {};
+        const actions = Array.from(new Set(["view", ...page.delegableActions]));
+        const nextMod: Record<string, boolean> = {};
+        for (const action of actions) {
+          const canDelegate = evaluateStaffPermission("AGENCY_STAFF", actorGrants, page.moduleKey, action);
+          nextMod[action] = canDelegate ? Boolean(modDefaults[action]) : Boolean(modPrior[action]);
+        }
+        boundedDefaults[page.moduleKey] = nextMod;
+      }
+
+      return this.updateStaffPermissions(
+        agencyId,
+        targetUserId,
+        actorUserId,
+        boundedDefaults,
+        metadataOrClient,
+        prismaClient
+      );
+    }
+
     return this.updateStaffPermissions(
       agencyId,
       targetUserId,
@@ -291,7 +437,42 @@ export async function enforceStaffPermission(
 }
 
 /**
- * Checks whether an agency member (Owner or delegated Staff) may access unredacted financial margins.
+ * Returns the staff grants profile when role === "AGENCY_STAFF", or null for owners/other roles.
+ */
+export async function getMemberStaffGrants(
+  role: string | null | undefined,
+  agencyId: string,
+  userId: string,
+  prismaClient: typeof prisma = prisma
+): Promise<StaffPermissionsProfileMap | null> {
+  if (role !== "AGENCY_STAFF") return null;
+  return staffPermissionService.getStaffPermissions(agencyId, userId, prismaClient);
+}
+
+/**
+ * Resolves granular agency finance capabilities (commercial margins vs supplier disbursements)
+ * for any authenticated workspace member without assuming FINANCE.view grants either capability.
+ */
+export async function getMemberFinanceCapabilities(
+  role: string | null | undefined,
+  agencyId: string,
+  userId: string,
+  prismaClient: typeof prisma = prisma
+): Promise<{ allowMargins: boolean; allowSupplierDisbursements: boolean }> {
+  if (!role) return { allowMargins: false, allowSupplierDisbursements: false };
+  if (role === "AGENCY_OWNER") return { allowMargins: true, allowSupplierDisbursements: true };
+  if (role !== "AGENCY_STAFF") return { allowMargins: false, allowSupplierDisbursements: false };
+
+  const grants = await staffPermissionService.getStaffPermissions(agencyId, userId, prismaClient);
+  return {
+    allowMargins: canAccessFinanceCommercialMargins(role, grants),
+    allowSupplierDisbursements: canAccessSupplierDisbursements(role, grants),
+  };
+}
+
+/**
+ * Checks whether an agency member (Owner or delegated Staff) may access unredacted commercial margins.
+ * Requires an explicit commercialMargins permission rather than general FINANCE.view.
  */
 export async function hasFinancialMarginsAccess(
   role: string | null | undefined,
@@ -305,9 +486,10 @@ export async function hasFinancialMarginsAccess(
 
   const grants = await staffPermissionService.getStaffPermissions(agencyId, userId, prismaClient);
   return (
-    evaluateStaffPermission(role, grants, "FINANCE", "view") ||
     evaluateStaffPermission(role, grants, "FINANCE", "commercialMargins") ||
-    evaluateStaffPermission(role, grants, "QUOTATIONS", "commercialMargins")
+    evaluateStaffPermission(role, grants, "QUOTATIONS", "commercialMargins") ||
+    evaluateStaffPermission(role, grants, "QUOTATION_DETAIL", "commercialMargins") ||
+    evaluateStaffPermission(role, grants, "TRIP_COSTING", "commercialMargins")
   );
 }
 

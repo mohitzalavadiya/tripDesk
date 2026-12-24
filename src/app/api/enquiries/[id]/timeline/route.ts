@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       context.dbUser.role,
       context.agencyId,
       context.dbUser.id,
-      "ENQUIRIES",
+      "ENQUIRY_DETAIL",
       "VIEW"
     );
     const { id } = await params;

@@ -57,6 +57,7 @@ export default function PublicQuotationPage() {
   const [error, setError] = React.useState<string | null>(null);
 
   // Modals
+  const [selectedPackageOptionId, setSelectedPackageOptionId] = React.useState<string | null>(null);
   const [isAcceptModalOpen, setIsAcceptModalOpen] = React.useState(false);
   const [accepting, setAccepting] = React.useState(false);
   const [acceptComments, setAcceptComments] = React.useState("");
@@ -73,6 +74,12 @@ export default function PublicQuotationPage() {
       const res = await quotationClient.getPublicQuotation(shareToken);
       if (res.success && res.data) {
         setQuotation(res.data);
+        if (res.data.packageOptions && res.data.packageOptions.length > 0) {
+          const accepted = res.data.packageOptions.find((o) => o.isAccepted);
+          setSelectedPackageOptionId(accepted ? accepted.id : res.data.packageOptions[0].id);
+        } else {
+          setSelectedPackageOptionId(null);
+        }
         quotationClient.markQuotationViewed(shareToken).catch(() => {});
       }
     } catch (err: any) {
@@ -89,11 +96,16 @@ export default function PublicQuotationPage() {
   const handleAcceptProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!shareToken || !quotation) return;
+    if (quotation.packageOptions && quotation.packageOptions.length > 0 && !selectedPackageOptionId) {
+      toast.error("Please select a package option before accepting.");
+      return;
+    }
 
     try {
       setAccepting(true);
       const res = await quotationClient.acceptPublicQuotation(shareToken, {
         version: quotation.version,
+        packageOptionId: selectedPackageOptionId || undefined,
         customerName: quotation.customer.name,
         customerEmail: quotation.customer.email,
         customerPhone: quotation.customer.phone,
@@ -182,7 +194,15 @@ export default function PublicQuotationPage() {
   const latestShareToken = quotation.latestShareToken;
   const latestVersion = quotation.latestVersion;
 
-  const effectiveFinalAmount = quotation.finalAmount;
+  const packageOptions = quotation.packageOptions || [];
+  const selectedPackageOption =
+    packageOptions.find((o) => o.id === selectedPackageOptionId) ||
+    packageOptions.find((o) => o.isAccepted) ||
+    packageOptions[0] ||
+    null;
+  const effectiveFinalAmount = selectedPackageOption
+    ? selectedPackageOption.finalAmount
+    : quotation.finalAmount;
 
   // Duration calculation
   let durationText = "";
@@ -782,6 +802,87 @@ export default function PublicQuotationPage() {
                       <p className="text-slate-600 leading-relaxed whitespace-pre-wrap break-words">{quotation.privacyPolicy}</p>
                     </div>
                   )}
+                </div>
+              </div>
+            )}
+
+            {/* 11B. Package Options Comparison (Deluxe / Premium / Luxury) */}
+            {packageOptions.length > 0 && (
+              <div className="space-y-3 sm:space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                      Compare Package Options
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Select your preferred package tier below before accepting the proposal.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                  {packageOptions.map((opt) => {
+                    const isSelected = selectedPackageOption?.id === opt.id;
+                    const label =
+                      opt.title ||
+                      (opt.packageType === "DELUXE"
+                        ? "Deluxe Package"
+                        : opt.packageType === "PREMIUM"
+                        ? "Premium Package"
+                        : "Luxury Package");
+                    const isLockedAccepted = quotation.status === "ACCEPTED";
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={isLockedAccepted}
+                        onClick={() => setSelectedPackageOptionId(opt.id)}
+                        className={`text-left p-4 sm:p-5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
+                          opt.isAccepted
+                            ? "border-emerald-500 bg-emerald-50/50 ring-2 ring-emerald-500/20"
+                            : isSelected
+                            ? "border-indigo-600 bg-indigo-50/40 ring-2 ring-indigo-500/20"
+                            : "border-slate-200 bg-white hover:border-slate-300"
+                        } ${isLockedAccepted ? "cursor-default" : "cursor-pointer"}`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                              {opt.packageType}
+                            </span>
+                            {opt.isAccepted ? (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                                Accepted
+                              </span>
+                            ) : isSelected ? (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">
+                                Selected
+                              </span>
+                            ) : null}
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900">{label}</h4>
+                          {opt.description && (
+                            <p className="text-xs text-slate-600 leading-relaxed">{opt.description}</p>
+                          )}
+                          {opt.items && opt.items.length > 0 && (
+                            <ul className="space-y-1 pt-2 border-t border-slate-100">
+                              {opt.items.map((item) => (
+                                <li key={item.id} className="text-[11px] text-slate-700 flex items-start gap-1.5">
+                                  <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                  <span>{item.name}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="pt-3 border-t border-slate-200/70 flex items-baseline justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-500">Package Price</span>
+                          <span className="text-lg font-black text-slate-900">
+                            {formatCurrency(opt.finalAmount)}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}

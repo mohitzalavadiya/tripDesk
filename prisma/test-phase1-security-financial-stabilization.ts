@@ -974,7 +974,7 @@ async function run() {
       FINANCE: { view: true, create: true, update: true, delete: true },
       INVOICES: { view: true, create: true, update: true, delete: true },
       OPERATIONS: { view: true, update: true, export: true },
-      ENQUIRIES: { view: true, update: true },
+      ENQUIRIES: { view: true, update: true, reassign: true },
       SETTINGS: { view: true, update: true, delete: true },
       SUBSCRIPTION: { view: true, manage: true },
       TEAM: { view: true, create: true, update: true, delete: true },

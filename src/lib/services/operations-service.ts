@@ -169,10 +169,13 @@ export const operationsService = {
     // Verify booking if provided
     if (bookingId) {
       const booking = await prisma.booking.findFirst({
-        where: { id: bookingId, agencyId },
+        where: { id: bookingId, agencyId, archivedAt: null },
       });
       if (!booking) {
         throw new NotFoundError("Booking");
+      }
+      if (booking.status === "CANCELLED") {
+        throw new ValidationError("Cancelled bookings cannot be initialized into operations.");
       }
     }
 
@@ -740,6 +743,27 @@ export const operationsService = {
 
     await this.checkNotFinalized(agencyId, tripOperationId);
 
+    const tripHotel = await prisma.tripHotel.findFirst({
+      where: { id: input.tripHotelId, tripId: op.tripId },
+      select: { id: true },
+    });
+    if (!tripHotel) {
+      throw new NotFoundError("TripHotel not found for this operation's trip");
+    }
+
+    const existingConfirmation = await prisma.hotelConfirmation.findFirst({
+      where: {
+        agencyId,
+        tripOperationId,
+        tripHotelId: input.tripHotelId,
+        status: { not: ConfirmationStatus.CANCELLED },
+      },
+      select: { id: true },
+    });
+    if (existingConfirmation) {
+      throw new ValidationError("An active hotel confirmation already exists for this trip hotel.");
+    }
+
     return prisma.$transaction(async (tx) => {
       const confirmation = await tx.hotelConfirmation.create({
         data: {
@@ -847,6 +871,29 @@ export const operationsService = {
     if (!op) throw new NotFoundError("TripOperation");
 
     await this.checkNotFinalized(agencyId, tripOperationId);
+
+    if (input.tripVehicleId) {
+      const tripVehicle = await prisma.tripVehicle.findFirst({
+        where: { id: input.tripVehicleId, tripId: op.tripId },
+        select: { id: true },
+      });
+      if (!tripVehicle) {
+        throw new NotFoundError("TripVehicle not found for this operation's trip");
+      }
+
+      const existingDispatch = await prisma.vehicleDispatch.findFirst({
+        where: {
+          agencyId,
+          tripOperationId,
+          tripVehicleId: input.tripVehicleId,
+          status: { not: DispatchStatus.CANCELLED },
+        },
+        select: { id: true },
+      });
+      if (existingDispatch) {
+        throw new ValidationError("An active vehicle dispatch already exists for this trip vehicle.");
+      }
+    }
 
     if (input.vehicleId) {
       const vehicle = await prisma.vehicle.findFirst({
@@ -1421,6 +1468,8 @@ export const operationsService = {
             issueId,
             oldStatus: existing.status,
             newStatus: updated.status,
+            previousAssignedTo: existing.assignedTo,
+            assignedTo: updated.assignedTo,
             resolution: updated.resolution,
             priority: updated.priority,
           },
@@ -1437,6 +1486,7 @@ export const operationsService = {
     query?: {
       status?: string;
       priority?: string;
+      assignedTo?: string;
       search?: string;
       tripId?: string;
       page?: number;
@@ -1454,6 +1504,11 @@ export const operationsService = {
         : {}),
       ...(query?.priority && query.priority !== "ALL"
         ? { priority: query.priority as IssuePriority }
+        : {}),
+      ...(query?.assignedTo === "UNASSIGNED"
+        ? { assignedTo: null }
+        : query?.assignedTo && query.assignedTo !== "ALL"
+        ? { assignedTo: query.assignedTo }
         : {}),
       ...(query?.tripId
         ? { tripOperation: { tripId: query.tripId } }
@@ -1702,14 +1757,14 @@ export const operationsService = {
       {
         key: "issues",
         label: "Operational Blockers & Issues",
-        passed: criticalIssuesCount === 0,
+        passed: openIssuesCount === 0,
         details: `${openIssuesCount} open issues (${criticalIssuesCount} critical/high)`,
       },
     ];
 
     const passedChecks = checks.filter((c) => c.passed).length;
     const score = Math.round((passedChecks / checks.length) * 100);
-    const isReady = score === 100 && criticalIssuesCount === 0;
+    const isReady = score === 100 && openIssuesCount === 0;
 
     return {
       score,

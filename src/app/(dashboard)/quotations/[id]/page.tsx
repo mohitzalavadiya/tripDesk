@@ -45,7 +45,7 @@ export default async function QuotationRedirectPage({ params }: QuotationRedirec
   });
 
   if (quotation?.tripId) {
-    redirect(`/trips/${quotation.tripId}/quotation`);
+    redirect(`/trips/${quotation.tripId}/quotation?quotationId=${encodeURIComponent(quotation.id)}`);
   }
 
   // Graceful fallback if quotation was deleted or belongs to another agency: return to quotations list

@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
 
     const status = searchParams.get("status") || undefined;
     const priority = searchParams.get("priority") || undefined;
+    const assignedTo = searchParams.get("assignedTo") || undefined;
     const search = searchParams.get("search") || undefined;
     const tripId = searchParams.get("tripId") || undefined;
     const page = searchParams.get("page")
@@ -33,6 +34,7 @@ export async function GET(request: NextRequest) {
     const result = await operationsService.listAgencyIssues(context.agencyId, {
       status,
       priority,
+      assignedTo,
       search,
       tripId,
       page,

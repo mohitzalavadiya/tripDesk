@@ -32,7 +32,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const body = await validateJson(rescheduleFollowUpSchema, request);
 
-    const result = await followUpService.rescheduleFollowUp(context.agencyId, id, body);
+    const result = await followUpService.rescheduleFollowUp(context.agencyId, id, body, {
+      userId: context.dbUser.id,
+      userName: context.dbUser.name || context.dbUser.email || (context.isAgencyOwner ? "Agency Owner" : "Staff Member"),
+      role: context.dbUser.role,
+    });
 
     return apiSuccess(result);
   } catch (error) {

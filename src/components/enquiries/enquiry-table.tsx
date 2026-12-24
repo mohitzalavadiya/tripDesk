@@ -190,9 +190,9 @@ export function EnquiryTable({
                       <button
                         type="button"
                         onClick={() => onAssign?.(enq)}
-                        disabled={isReadOnly}
+                        disabled={isReadOnly || !onAssign}
                         className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50/80 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 font-medium transition-colors cursor-pointer group/owner disabled:cursor-default"
-                        title="Click to reassign lead"
+                        title={onAssign ? "Click to reassign lead" : `Assigned to ${enq.assignedTo}`}
                       >
                         <div className="h-4 w-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[9px] font-bold">
                           {enq.assignedTo.slice(0, 1).toUpperCase()}
@@ -203,9 +203,9 @@ export function EnquiryTable({
                       <button
                         type="button"
                         onClick={() => onAssign?.(enq)}
-                        disabled={isReadOnly}
+                        disabled={isReadOnly || !onAssign}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-bold transition-colors cursor-pointer disabled:cursor-default"
-                        title="Unassigned lead. Click to assign an owner."
+                        title={onAssign ? "Unassigned lead. Click to assign an owner." : "Unassigned lead"}
                       >
                         <UserX className="h-3 w-3 text-amber-500" />
                         <span>Unassigned</span>
@@ -326,14 +326,16 @@ export function EnquiryTable({
                               <Eye className="h-3.5 w-3.5 text-slate-400" />
                               <span>View Workspace</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={isReadOnly}
-                              onClick={() => onAssign?.(enq)}
-                              className="text-xs text-indigo-700 font-semibold cursor-pointer rounded-md gap-1.5"
-                            >
-                              <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
-                              <span>Reassign Lead</span>
-                            </DropdownMenuItem>
+                            {onAssign && (
+                              <DropdownMenuItem
+                                disabled={isReadOnly}
+                                onClick={() => onAssign(enq)}
+                                className="text-xs text-indigo-700 font-semibold cursor-pointer rounded-md gap-1.5"
+                              >
+                                <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                                <span>Reassign Lead</span>
+                              </DropdownMenuItem>
+                            )}
 
                           {enq.convertedTripId ? (
                             <DropdownMenuItem
@@ -387,12 +389,12 @@ export function EnquiryTable({
               onClick={() => router.push(`/enquiries/${enq.id}`)}
               className="p-4 space-y-2 hover:bg-slate-50/50 cursor-pointer active:bg-slate-100 transition-colors"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h4 className="font-bold text-slate-900 text-xs">{enq.customer?.name}</h4>
-                  <p className="text-[11px] text-slate-500">{enq.destination} • {enq.enquiryNumber}</p>
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <h4 className="font-bold text-slate-900 text-xs truncate">{enq.customer?.name}</h4>
+                  <p className="text-[11px] text-slate-500 truncate">{enq.destination} • {enq.enquiryNumber}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <StatusBadge status={enq.status} />
                   <Button
                     type="button"

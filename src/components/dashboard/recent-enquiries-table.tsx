@@ -181,7 +181,11 @@ export function RecentEnquiriesTable({
                   REF: <span className="font-semibold text-slate-600">{enq.enquiryNumber}</span>
                 </span>
                 <button
-                  onClick={() => router.push(`/enquiries/${enq.id}`)}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    router.push(`/enquiries/${enq.id}`);
+                  }}
                   className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 cursor-pointer"
                 >
                   Details

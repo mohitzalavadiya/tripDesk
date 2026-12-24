@@ -76,7 +76,8 @@ export async function DELETE(_request: NextRequest) {
       authContext.agencyId,
       authContext.dbUser.id,
       "SETTINGS",
-      "UPDATE"
+      "DELETE",
+      "You do not have permission to remove the agency logo."
     );
     const agencyId = authContext.agencyId;
 

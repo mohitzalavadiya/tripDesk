@@ -6,6 +6,7 @@ import {
   DEFAULT_STAFF_PERMISSIONS,
   StaffPermissionsProfileMap,
 } from "@/lib/auth/permissions";
+import { usePathname } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -98,7 +99,29 @@ const defaultAgency: AgencyAccount = {
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
 
+const PUBLIC_AUTH_PATHS = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/accept-invitation",
+  "/auth",
+  "/trip",
+  "/q",
+  "/b",
+  "/customer/login",
+];
+
+function isPublicAuthPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return PUBLIC_AUTH_PATHS.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [currentUser, setCurrentUser] = React.useState<UserProfile>(defaultUser);
   const [currentAgency, setCurrentAgency] = React.useState<AgencyAccount>(defaultAgency);
   const [agencies, setAgencies] = React.useState<AgencyAccount[]>([]);
@@ -107,59 +130,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [staffPermissions, setStaffPermissions] =
     React.useState<StaffPermissionsProfileMap | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const sessionRequestIdRef = React.useRef<number>(0);
+  const inFlightFetchRef = React.useRef<Promise<void> | null>(null);
+  const failedSyncPathRef = React.useRef<string | null>(null);
+  const pathnameRef = React.useRef<string | null>(pathname);
+  pathnameRef.current = pathname;
+  const prevPathnameRef = React.useRef<string | null>(pathname);
 
   const fetchSession = React.useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me", {
-        cache: "no-store",
-      });
+    if (inFlightFetchRef.current) {
+      return inFlightFetchRef.current;
+    }
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          const u = json.data.user;
-          const a = json.data.agency;
-          const role = u.role as PlatformRole;
+    const requestId = ++sessionRequestIdRef.current;
+    setIsLoading(true);
 
-          setCurrentUser({
-            id: u.id,
-            name: u.name || "Your Travel Desk User",
-            email: u.email || "",
-            role: role,
-            agencyId: u.agencyId || null,
-            agencyName: a?.name,
-          });
+    const runFetch = (async () => {
+      try {
+        const res = await fetch("/api/auth/me", {
+          cache: "no-store",
+        });
 
-          if (a) {
-            const agencyObj: AgencyAccount = {
-              id: a.id,
-              name: a.name,
-              email: a.email || "",
-              phone: a.phone || "",
-              city: a.address || "",
-              plan: json.data.subscriptionAccess?.planName || "Free",
-              planStatus: json.data.subscriptionAccess?.status || "Active",
-              billingCycle: "Monthly",
-              annualFee: 0,
-              monthlyFee: 0,
-              tripsThisMonth: 0,
-              activeCustomers: 0,
-              renewalDate: "",
-              joinedDate: "",
-            };
-            setCurrentAgency(agencyObj);
-            setAgencies([agencyObj]);
+        if (requestId !== sessionRequestIdRef.current) return;
+
+        if (res.ok) {
+          const json = await res.json();
+          if (requestId !== sessionRequestIdRef.current) return;
+          if (json.success && json.data) {
+            const u = json.data.user;
+            const a = json.data.agency;
+            const role = u.role as PlatformRole;
+
+            failedSyncPathRef.current = null;
+            setCurrentUser({
+              id: u.id,
+              name: u.name || "Your Travel Desk User",
+              email: u.email || "",
+              role: role,
+              agencyId: u.agencyId || null,
+              agencyName: a?.name,
+            });
+
+            if (a) {
+              const agencyObj: AgencyAccount = {
+                id: a.id,
+                name: a.name,
+                email: a.email || "",
+                phone: a.phone || "",
+                city: a.address || "",
+                plan: json.data.subscriptionAccess?.planName || "Free",
+                planStatus: json.data.subscriptionAccess?.status || "Active",
+                billingCycle: "Monthly",
+                annualFee: 0,
+                monthlyFee: 0,
+                tripsThisMonth: 0,
+                activeCustomers: 0,
+                renewalDate: "",
+                joinedDate: "",
+              };
+              setCurrentAgency(agencyObj);
+              setAgencies([agencyObj]);
+            }
+
+            setSubscriptionAccess(json.data.subscriptionAccess || null);
+            setStaffPermissions(json.data.staffPermissions || null);
           }
-
-          setSubscriptionAccess(json.data.subscriptionAccess || null);
-          setStaffPermissions(json.data.staffPermissions || null);
+        } else {
+          const curPath = pathnameRef.current;
+          if (curPath && !isPublicAuthPath(curPath)) {
+            failedSyncPathRef.current = curPath;
+          }
+          setCurrentUser(defaultUser);
+          setCurrentAgency(defaultAgency);
+          setAgencies([]);
+          setSubscriptionAccess(null);
+          setStaffPermissions(null);
+        }
+      } catch (err) {
+        if (requestId !== sessionRequestIdRef.current) return;
+        const curPath = pathnameRef.current;
+        if (curPath && !isPublicAuthPath(curPath)) {
+          failedSyncPathRef.current = curPath;
+        }
+        console.error("Failed to fetch authoritative session:", err);
+      } finally {
+        inFlightFetchRef.current = null;
+        if (requestId === sessionRequestIdRef.current) {
+          setIsLoading(false);
         }
       }
-    } catch (err) {
-      console.error("Failed to fetch authoritative session:", err);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
+
+    inFlightFetchRef.current = runFetch;
+    return runFetch;
   }, []);
 
   React.useEffect(() => {
@@ -170,12 +233,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
+        sessionRequestIdRef.current += 1;
+        inFlightFetchRef.current = null;
+        failedSyncPathRef.current = null;
         setCurrentUser(defaultUser);
         setCurrentAgency(defaultAgency);
+        setAgencies([]);
         setSubscriptionAccess(null);
         setStaffPermissions(null);
         setIsLoading(false);
       } else if (event === "SIGNED_IN") {
+        failedSyncPathRef.current = null;
+        setIsLoading(true);
         fetchSession();
       }
     });
@@ -184,6 +253,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, [fetchSession]);
+
+  // Synchronize AuthContext when server-action login (POST /login -> NEXT_REDIRECT)
+  // navigates from a public auth route into a protected route without remounting AuthProvider.
+  React.useEffect(() => {
+    const prevPath = prevPathnameRef.current;
+    prevPathnameRef.current = pathname;
+
+    if (!pathname || isPublicAuthPath(pathname)) {
+      failedSyncPathRef.current = null;
+      return;
+    }
+
+    const enteredProtectedRoute = prevPath !== pathname;
+    if (
+      enteredProtectedRoute &&
+      !currentUser.id &&
+      !inFlightFetchRef.current &&
+      failedSyncPathRef.current !== pathname
+    ) {
+      fetchSession();
+    }
+  }, [pathname, currentUser.id, fetchSession]);
 
   const updateAgencyStatus = React.useCallback(
     (agencyId: string, status: "Active" | "Trial" | "Suspended") => {
@@ -237,13 +328,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const isAuthenticated = Boolean(currentUser.id);
   const isPlatformOwner =
-    currentUser.role === "PLATFORM_OWNER" || currentUser.role === "TRIPDESK_OWNER";
-  const isAgencyOwner = currentUser.role === "AGENCY_OWNER" && !isPlatformOwner;
-  const isAgencyStaff = currentUser.role === "AGENCY_STAFF";
+    isAuthenticated &&
+    (currentUser.role === "PLATFORM_OWNER" || currentUser.role === "TRIPDESK_OWNER");
+  const isAgencyOwner =
+    isAuthenticated &&
+    currentUser.role === "AGENCY_OWNER" &&
+    !isPlatformOwner;
+  const isAgencyStaff = isAuthenticated && currentUser.role === "AGENCY_STAFF";
 
   const hasStaffPermission = React.useCallback(
     (moduleKey: string, actionKey: string = "view"): boolean => {
+      if (isLoading || !currentUser.id) return false;
       if (currentUser.role === "AGENCY_OWNER") return true;
       if (currentUser.role !== "AGENCY_STAFF") return false;
       return evaluateStaffPermission(
@@ -253,7 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         actionKey
       );
     },
-    [currentUser.role, staffPermissions]
+    [isLoading, currentUser.id, currentUser.role, staffPermissions]
   );
 
   return (

@@ -33,6 +33,14 @@ export async function GET(request: NextRequest) {
       "VIEW",
       "You do not have permission to view supplier payables."
     );
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "FINANCE",
+      "supplierDisbursements",
+      "You do not have permission to view supplier payables."
+    );
     const { searchParams } = request.nextUrl;
     const search = searchParams.get("search") || undefined;
     const supplierId = searchParams.get("supplierId") || undefined;
@@ -91,6 +99,14 @@ export async function POST(request: NextRequest) {
       context.dbUser.id,
       "FINANCE",
       "CREATE",
+      "You do not have permission to manage supplier payables."
+    );
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "FINANCE",
+      "supplierDisbursements",
       "You do not have permission to manage supplier payables."
     );
     const body = await validateJson(createSupplierPayableSchema, request);

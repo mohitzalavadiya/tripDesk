@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "ENQUIRIES",
+        "ENQUIRY_DETAIL",
         "VIEW"
       );
       if (!canView) {
@@ -69,7 +69,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "ENQUIRIES",
+        "ENQUIRY_DETAIL",
         "UPDATE"
       );
       if (!canUpdate) {
@@ -79,6 +79,19 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     const body = await validateJson(updateEnquirySchema, request);
+
+    if (context.isAgencyStaff && body.assignedTo !== undefined) {
+      const canReassign = await staffPermissionService.hasStaffPermission(
+        context.dbUser.role,
+        context.agencyId,
+        context.dbUser.id,
+        "ENQUIRIES",
+        "REASSIGN"
+      );
+      if (!canReassign) {
+        throw new ForbiddenError("You do not have permission to reassign enquiries.");
+      }
+    }
 
     const actor = {
       userId: context.dbUser.id,

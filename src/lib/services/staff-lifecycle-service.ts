@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { revokeAuthUserSessionsAndBan, unbanAuthUser } from "@/lib/supabase/admin";
 import "server-only";
 import { agencyAuditService } from "./agency-audit-service";
+import { staffPermissionService } from "./staff-permission-service";
 
 export interface StaffLifecycleResult {
   user: {
@@ -50,17 +51,34 @@ export const staffLifecycleService = {
     const client = deps?.prismaClient || prisma;
     const revokeAuthFn = deps?.revokeAuthFn || revokeAuthUserSessionsAndBan;
 
-    if (targetUserId === actorUserId) {
-      throw new ValidationError("You cannot deactivate your own account.");
-    }
-
     const actor = await client.user.findUnique({
       where: { id: actorUserId },
       select: { id: true, agencyId: true, role: true, isActive: true },
     });
 
-    if (!actor || actor.agencyId !== agencyId || actor.role !== "AGENCY_OWNER" || actor.isActive === false) {
-      throw new ForbiddenError("Only an active Agency Owner can deactivate staff members.");
+    if (!actor || actor.agencyId !== agencyId || actor.isActive === false) {
+      throw new ForbiddenError("You do not have permission to deactivate staff members.");
+    }
+
+    if (actor.role !== "AGENCY_OWNER") {
+      if (actor.role !== "AGENCY_STAFF") {
+        throw new ForbiddenError("You do not have permission to deactivate staff members.");
+      }
+      const allowed = await staffPermissionService.hasStaffPermission(
+        actor.role,
+        agencyId,
+        actorUserId,
+        "TEAM",
+        "manageLifecycle",
+        client
+      );
+      if (!allowed) {
+        throw new ForbiddenError("You do not have permission to deactivate staff members.");
+      }
+    }
+
+    if (targetUserId === actorUserId) {
+      throw new ValidationError("You cannot deactivate your own account.");
     }
 
     const target = await client.user.findUnique({
@@ -199,17 +217,34 @@ export const staffLifecycleService = {
     const client = deps?.prismaClient || prisma;
     const unbanAuthFn = deps?.unbanAuthFn || unbanAuthUser;
 
-    if (targetUserId === actorUserId) {
-      throw new ValidationError("You cannot reactivate your own account.");
-    }
-
     const actor = await client.user.findUnique({
       where: { id: actorUserId },
       select: { id: true, agencyId: true, role: true, isActive: true },
     });
 
-    if (!actor || actor.agencyId !== agencyId || actor.role !== "AGENCY_OWNER" || actor.isActive === false) {
-      throw new ForbiddenError("Only an active Agency Owner can reactivate staff members.");
+    if (!actor || actor.agencyId !== agencyId || actor.isActive === false) {
+      throw new ForbiddenError("You do not have permission to reactivate staff members.");
+    }
+
+    if (actor.role !== "AGENCY_OWNER") {
+      if (actor.role !== "AGENCY_STAFF") {
+        throw new ForbiddenError("You do not have permission to reactivate staff members.");
+      }
+      const allowed = await staffPermissionService.hasStaffPermission(
+        actor.role,
+        agencyId,
+        actorUserId,
+        "TEAM",
+        "manageLifecycle",
+        client
+      );
+      if (!allowed) {
+        throw new ForbiddenError("You do not have permission to reactivate staff members.");
+      }
+    }
+
+    if (targetUserId === actorUserId) {
+      throw new ValidationError("You cannot reactivate your own account.");
     }
 
     const target = await client.user.findUnique({

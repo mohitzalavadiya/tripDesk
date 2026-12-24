@@ -1,6 +1,7 @@
 import { requireMemberReadAccess } from "@/lib/api/context";
-import { enforceStaffPermission } from "@/lib/api";
+import { enforceStaffPermission, ForbiddenError } from "@/lib/api";
 import { reportingService } from "@/lib/services/reporting-service";
+import { getMemberFinanceCapabilities } from "@/lib/services/staff-permission-service";
 import { reportFilterSchema,ReportType } from "@/lib/validation/reporting-schema";
 import { NextRequest,NextResponse } from "next/server";
 
@@ -26,8 +27,16 @@ export async function GET(request: NextRequest) {
       limit: searchParams.get("limit") || undefined,
     });
 
-    const reportType = (searchParams.get("type") as ReportType) || "OVERVIEW";
-    const { csv, filename } = await reportingService.generateReportsCSV(agencyId, parsedFilter, reportType);
+    const reportType = (parsedFilter.type as ReportType) || "OVERVIEW";
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, agencyId, context.dbUser.id);
+    if (!caps.allowSupplierDisbursements && reportType === "PAYABLES") {
+      throw new ForbiddenError("Payables report export requires Supplier Payables & Disbursements permission.");
+    }
+
+    const { csv, filename } = await reportingService.generateReportsCSV(agencyId, parsedFilter, reportType, {
+      redactFinancials: !caps.allowMargins,
+      redactPayables: !caps.allowSupplierDisbursements,
+    });
 
     return new NextResponse(csv, {
       status: 200,

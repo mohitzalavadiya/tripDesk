@@ -158,6 +158,7 @@ export const customerClient = {
     if (params.phone) searchParams.set("phone", params.phone);
     if (params.email) searchParams.set("email", params.email);
     if (params.name) searchParams.set("name", params.name);
+    if (params.excludeCustomerId) searchParams.set("excludeCustomerId", params.excludeCustomerId);
 
     const res = await fetch(
       `/api/customers/check-duplicate?${searchParams.toString()}`,

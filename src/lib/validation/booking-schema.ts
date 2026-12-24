@@ -65,6 +65,7 @@ export type BookingQueryInput = z.infer<typeof bookingQuerySchema>;
  * Schema for converting an accepted Quotation into a Booking
  */
 export const convertQuotationToBookingSchema = z.object({
+  packageOptionId: z.string().trim().min(1).optional().nullable(),
   notes: z.string().trim().max(5000).optional().nullable(),
   internalNotes: z.string().trim().max(5000).optional().nullable(),
 });

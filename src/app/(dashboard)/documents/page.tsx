@@ -154,13 +154,35 @@ export default function DocumentCenterPage() {
   }, [fetchDocuments]);
 
   // Actions
+  const buildDocumentWhatsAppMessage = (
+    title: string,
+    customerName: string | undefined,
+    docNumber: string,
+    activeShareToken?: string | null,
+    issuedClause = false
+  ) => {
+    const portalUrl =
+      typeof window !== "undefined" && activeShareToken
+        ? `${window.location.origin}/trip/${activeShareToken}#documents`
+        : "";
+    if (portalUrl) {
+      return `*Travel Document${issuedClause ? " Issued" : ""}: ${title}*\n\nHello ${customerName || "Traveler"},\nYour travel document (${docNumber}) ${issuedClause ? "has been issued and " : ""}is available in your traveler portal:\n${portalUrl}`;
+    }
+    return `*Travel Document${issuedClause ? " Issued" : ""}: ${title}*\n\nHello ${customerName || "Traveler"},\nYour travel document (${docNumber}) ${issuedClause ? "has been issued and is ready" : "is ready for your trip"}.`;
+  };
+
   const handleIssue = async () => {
     if (!issueDoc) return;
     setIssuing(true);
     try {
       if (notifyCustomerOnIssue && issueChannel === NotificationChannel.WHATSAPP) {
-        const portalUrl = typeof window !== "undefined" && issueDoc.tripId ? `${window.location.origin}/customer/trips/${issueDoc.tripId}/documents` : (typeof window !== "undefined" ? `${window.location.origin}/customer` : "");
-        const message = `*Travel Document Issued: ${issueDoc.title}*\n\nHello ${issueDoc.customerName || "Traveler"},\nYour travel document (${issueDoc.documentNumber}) has been issued and is available in your traveler portal:\n${portalUrl}`;
+        const message = buildDocumentWhatsAppMessage(
+          issueDoc.title,
+          issueDoc.customerName,
+          issueDoc.documentNumber,
+          issueDoc.activeShareToken,
+          true
+        );
         const res = openWhatsAppChat(issueDoc.customerPhone, message);
         if (!res.success) {
           toast.error(res.error || "Customer does not have a valid WhatsApp phone number.");
@@ -214,8 +236,13 @@ export default function DocumentCenterPage() {
     try {
       if (resendChannel === NotificationChannel.WHATSAPP) {
         const targetPhone = customRecipient.trim() || resendDoc.customerPhone;
-        const portalUrl = typeof window !== "undefined" && resendDoc.tripId ? `${window.location.origin}/customer/trips/${resendDoc.tripId}/documents` : (typeof window !== "undefined" ? `${window.location.origin}/customer` : "");
-        const message = `*Travel Document: ${resendDoc.title}*\n\nHello ${resendDoc.customerName || "Traveler"},\nYour travel document (${resendDoc.documentNumber}) is available in your traveler portal:\n${portalUrl}`;
+        const message = buildDocumentWhatsAppMessage(
+          resendDoc.title,
+          resendDoc.customerName,
+          resendDoc.documentNumber,
+          resendDoc.activeShareToken,
+          false
+        );
         const res = openWhatsAppChat(targetPhone, message);
         if (!res.success) {
           toast.error(res.error || "Recipient does not have a valid WhatsApp phone number.");

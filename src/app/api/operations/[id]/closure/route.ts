@@ -1,11 +1,12 @@
 import {
   apiSuccess,
   enforceStaffPermission,
+  getMemberFinanceCapabilities,
   handleApiError,
   requireReadAccess,
   validateRouteParams,
 } from "@/lib/api";
-import { redactStaffFinancials } from "@/lib/auth/permissions";
+import { redactStaffFinancialsGranular } from "@/lib/auth/permissions";
 import { operationsService } from "@/lib/services/operations-service";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -41,7 +42,9 @@ export async function GET(_request: NextRequest, props: RouteProps) {
       id
     );
 
-    return apiSuccess(redactStaffFinancials(summary, context.dbUser.role));
+    const caps = await getMemberFinanceCapabilities(context.dbUser.role, context.agencyId, context.dbUser.id);
+
+    return apiSuccess(redactStaffFinancialsGranular(summary, caps));
   } catch (error) {
     return handleApiError(error);
   }

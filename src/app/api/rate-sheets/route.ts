@@ -11,6 +11,7 @@ validateQueryParams,
 } from "@/lib/api";
 import { redactStaffFinancials } from "@/lib/auth/permissions";
 import { rateSheetService } from "@/lib/services/rate-sheet-service";
+import { getMemberStaffGrants } from "@/lib/services/staff-permission-service";
 import {
 createRateSheetSchema,
 rateSheetQuerySchema,
@@ -29,9 +30,12 @@ export async function GET(request: NextRequest) {
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "RATE_SHEETS", "VIEW");
     const queryParams = validateQueryParams(rateSheetQuerySchema, request.nextUrl.searchParams);
 
-    const result = await rateSheetService.listRateSheets(context.agencyId, queryParams);
+    const [result, grants] = await Promise.all([
+      rateSheetService.listRateSheets(context.agencyId, queryParams),
+      getMemberStaffGrants(context.dbUser.role, context.agencyId, context.dbUser.id),
+    ]);
 
-    const items = context.isAgencyStaff ? redactStaffFinancials(result.items, context.dbUser.role) : result.items;
+    const items = redactStaffFinancials(result.items, context.dbUser.role, grants);
     return apiSuccess(items, 200, {
       total: result.total,
       page: result.page,

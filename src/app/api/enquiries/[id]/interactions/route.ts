@@ -43,6 +43,34 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { id: enquiryId } = await params;
     const body = await validateJson(quickLogInteractionSchema, request);
 
+    if (context.isAgencyStaff) {
+      if (body.completeFollowUpId || body.completePendingFollowUpId) {
+        const canUpdateFollowUps = await staffPermissionService.hasStaffPermission(
+          context.dbUser.role,
+          context.agencyId,
+          context.dbUser.id,
+          "FOLLOW_UPS",
+          "UPDATE"
+        );
+        if (!canUpdateFollowUps) {
+          throw new ForbiddenError("You do not have permission to complete follow-up tasks.");
+        }
+      }
+
+      if (body.nextFollowUpAt || body.nextScheduledAt) {
+        const canCreateFollowUps = await staffPermissionService.hasStaffPermission(
+          context.dbUser.role,
+          context.agencyId,
+          context.dbUser.id,
+          "FOLLOW_UPS",
+          "CREATE"
+        );
+        if (!canCreateFollowUps) {
+          throw new ForbiddenError("You do not have permission to schedule new follow-ups.");
+        }
+      }
+    }
+
     const result = await enquiryService.logInteraction(
       context.agencyId,
       enquiryId,

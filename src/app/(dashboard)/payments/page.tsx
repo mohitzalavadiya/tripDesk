@@ -100,7 +100,7 @@ export interface UnifiedPaymentItem {
 }
 
 export default function PaymentsPage() {
-  const { isAgencyOwner, isAgencyStaff, hasStaffPermission } = useAuth();
+  const { isAgencyStaff, hasStaffPermission } = useAuth();
 
   if (isAgencyStaff && !hasStaffPermission("PAYMENTS", "view")) {
     return (
@@ -113,6 +113,18 @@ export default function PaymentsPage() {
       </div>
     );
   }
+
+  return <PaymentsPageContent />;
+}
+
+function PaymentsPageContent() {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canViewSupplierDisbursements =
+    isAgencyOwner || hasStaffPermission("FINANCE", "supplierDisbursements");
+  const canRecordReceipt = isAgencyOwner || hasStaffPermission("PAYMENTS", "recordReceipt");
+  const canRecordSupplierDisbursement =
+    isAgencyOwner ||
+    (hasStaffPermission("FINANCE", "supplierDisbursements") && hasStaffPermission("FINANCE", "create"));
   const router = useRouter();
 
   // Data states
@@ -165,7 +177,7 @@ export default function PaymentsPage() {
         sortBy: "paymentDate",
         sortOrder: "desc",
       });
-      const suppPromise = isAgencyOwner
+      const suppPromise = canViewSupplierDisbursements
         ? financeClient.getSupplierPayments({
             search: debouncedSearch || undefined,
           })
@@ -187,7 +199,7 @@ export default function PaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, isAgencyOwner]);
+  }, [debouncedSearch, canViewSupplierDisbursements]);
 
   React.useEffect(() => {
     fetchAllPayments();
@@ -522,22 +534,26 @@ export default function PaymentsPage() {
 
           {/* Right Action Controls */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 z-10 self-stretch sm:self-start lg:self-center w-full lg:w-auto">
-            <Button
-              onClick={handleOpenAddCustomer}
-              disabled={isReadOnly}
-              className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              Log Customer Payment
-            </Button>
-            <Button
-              onClick={() => setIsDisbursementOpen(true)}
-              disabled={isReadOnly}
-              className="w-full sm:w-auto justify-center bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              Record Supplier Payment
-            </Button>
+            {canRecordReceipt && (
+              <Button
+                onClick={handleOpenAddCustomer}
+                disabled={isReadOnly}
+                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                Log Customer Payment
+              </Button>
+            )}
+            {canRecordSupplierDisbursement && (
+              <Button
+                onClick={() => setIsDisbursementOpen(true)}
+                disabled={isReadOnly}
+                className="w-full sm:w-auto justify-center bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                Record Supplier Payment
+              </Button>
+            )}
           </div>
         </div>
 

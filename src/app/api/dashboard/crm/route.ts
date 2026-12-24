@@ -6,7 +6,7 @@ export async function GET() {
   try {
     const context = await requireReadAccess();
     if (context.isAgencyStaff) {
-      const [canViewDashboard, canViewEnquiries] = await Promise.all([
+      const [canViewDashboard, canViewEnquiries, canViewFollowUps] = await Promise.all([
         staffPermissionService.hasStaffPermission(
           context.dbUser.role,
           context.agencyId,
@@ -21,9 +21,19 @@ export async function GET() {
           "ENQUIRIES",
           "VIEW"
         ),
+        staffPermissionService.hasStaffPermission(
+          context.dbUser.role,
+          context.agencyId,
+          context.dbUser.id,
+          "FOLLOW_UPS",
+          "VIEW"
+        ),
       ]);
       if (!canViewDashboard && !canViewEnquiries) {
         throw new ForbiddenError("You do not have permission to view CRM dashboard metrics.");
+      }
+      if (!canViewFollowUps) {
+        throw new ForbiddenError("You do not have permission to view follow-up analytics.");
       }
     }
     const agencyId = context.agencyId;

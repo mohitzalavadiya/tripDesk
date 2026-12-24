@@ -45,8 +45,8 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/finance/customer-payments
- * Record settled customer payment. Strictly restricted to Agency Owners.
- * Staff must submit pending receipts via POST /api/payments for Owner verification.
+ * Agency Owners record settled customer payments immediately (COMPLETED).
+ * Delegated Agency Staff with PAYMENTS.recordReceipt log PENDING receipts awaiting Owner verification.
  */
 export async function POST(request: NextRequest) {
   try {

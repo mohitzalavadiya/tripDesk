@@ -96,6 +96,20 @@ export interface QuotationPdfData {
 
   tier?: string | null;
 
+  packageOptions?: Array<{
+    id: string;
+    packageType: string;
+    title?: string | null;
+    description?: string | null;
+    finalAmount: number;
+    isAccepted?: boolean;
+    items?: Array<{
+      name: string;
+      type: string;
+      description?: string | null;
+    }>;
+  }>;
+
   proposalItems?: Array<{
     id: string;
     type: "INCLUSION" | "EXCLUSION" | "IMPORTANT_NOTE";
@@ -1099,6 +1113,50 @@ export class QuotationPdfService {
               });
             doc.y += 8;
             doc.x = margin;
+          }
+        }
+
+        // ═════════════════════════════════════════════════════════════════════
+        // 9B. PACKAGE OPTIONS COMPARISON (Customer-Safe: no costs or markup)
+        // ═════════════════════════════════════════════════════════════════════
+        if (data.packageOptions && data.packageOptions.length > 0) {
+          drawSectionHeader("PACKAGE OPTIONS", "Compare available tier options and select your preferred package");
+          for (const opt of data.packageOptions) {
+            const optLabel = opt.title || opt.packageType;
+            const itemNames = (opt.items || []).map((i) => i.name).filter(Boolean).join(", ");
+            const boxH = itemNames ? 54 : 38;
+            ensureSpace(boxH + 10);
+            const boxY = doc.y;
+            doc
+              .roundedRect(margin, boxY, contentWidth, boxH, 6)
+              .fillAndStroke(opt.isAccepted ? "#ECFDF5" : "#F8FAFC", opt.isAccepted ? "#10B981" : borderLight);
+            doc
+              .fillColor(brandDark)
+              .fontSize(9.5)
+              .font("Helvetica-Bold")
+              .text(`${optLabel}${opt.isAccepted ? "  [ACCEPTED]" : ""}`, margin + 12, boxY + 10, {
+                width: contentWidth - 150,
+              });
+            doc
+              .fillColor(opt.isAccepted ? "#047857" : brandDark)
+              .fontSize(10.5)
+              .font("Helvetica-Bold")
+              .text(formatPdfCurrency(Number(opt.finalAmount || 0), data.currency || "INR"), margin + contentWidth - 140, boxY + 10, {
+                width: 128,
+                align: "right",
+              });
+            if (itemNames) {
+              doc
+                .fillColor(textMuted)
+                .fontSize(7.5)
+                .font("Helvetica")
+                .text(itemNames, margin + 12, boxY + 26, {
+                  width: contentWidth - 24,
+                  height: 22,
+                  ellipsis: true,
+                });
+            }
+            doc.y = boxY + boxH + 8;
           }
         }
 

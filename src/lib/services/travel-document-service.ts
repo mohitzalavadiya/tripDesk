@@ -34,6 +34,7 @@ export interface DocumentListItemView {
   tripId?: string | null;
   tripNumber?: string | null;
   tripTitle?: string | null;
+  activeShareToken?: string | null;
   customerId: string;
   customerName: string;
   customerPhone?: string | null;
@@ -144,7 +145,19 @@ export class TravelDocumentService {
         include: {
           customer: { select: { id: true, name: true, phone: true, email: true } },
           booking: { select: { id: true, bookingNumber: true } },
-          trip: { select: { id: true, tripNumber: true, title: true } },
+          trip: {
+            select: {
+              id: true,
+              tripNumber: true,
+              title: true,
+              publicShareLinks: {
+                where: { status: "ACTIVE", revokedAt: null },
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { tokenHash: true },
+              },
+            },
+          },
           supplier: { select: { id: true, name: true } },
         },
       }),
@@ -164,6 +177,7 @@ export class TravelDocumentService {
       tripId: doc.tripId,
       tripNumber: doc.trip?.tripNumber,
       tripTitle: doc.trip?.title,
+      activeShareToken: doc.trip?.publicShareLinks?.[0]?.tokenHash || null,
       customerId: doc.customerId,
       customerName: doc.customer?.name || "Customer",
       customerPhone: doc.customer?.phone,

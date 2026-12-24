@@ -57,6 +57,7 @@ type AgencyIssueItem = OperationalIssue & {
 
 export function GlobalIssuesDashboardPage() {
   const { isAgencyStaff: __isStaffGuard, hasStaffPermission: __hasStaffPermGuard } = useAuth();
+  const hasLoadedRef = React.useRef(false);
   if (__isStaffGuard && !__hasStaffPermGuard("OPERATIONS_ISSUES", "view")) {
     return (
       <div className="max-w-7xl mx-auto p-4 sm:p-6">
@@ -152,9 +153,11 @@ export function GlobalIssuesDashboardPage() {
   }, [fetchOperationsDropdown]);
 
   React.useEffect(() => {
+    const isInitialLoad = !hasLoadedRef.current;
     const timer = setTimeout(() => {
-      fetchIssues(true);
-    }, 250);
+      hasLoadedRef.current = true;
+      fetchIssues(!isInitialLoad);
+    }, isInitialLoad ? 0 : 250);
     return () => clearTimeout(timer);
   }, [fetchIssues]);
 

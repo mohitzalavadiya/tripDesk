@@ -21,7 +21,8 @@ interface RevenueChartProps {
 }
 
 export function RevenueChart({ analytics, loading = false }: RevenueChartProps) {
-  const { isAgencyOwner } = useAuth();
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canExportDashboard = isAgencyOwner || hasStaffPermission("DASHBOARD", "export");
   const [chartMode, setChartMode] = React.useState<"FINANCIAL" | "VOLUME">("FINANCIAL");
   const [showTable, setShowTable] = React.useState(false);
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
@@ -198,7 +199,7 @@ export function RevenueChart({ analytics, loading = false }: RevenueChartProps) 
             </button>
           </div>
 
-          {isAgencyOwner && (
+          {canExportDashboard && (
             <a
               href={dashboardClient.getExportUrl()}
               download

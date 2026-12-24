@@ -69,6 +69,10 @@ export default function NewCustomerPage() {
     );
   }
 
+  return <NewCustomerPageContent />;
+}
+
+function NewCustomerPageContent() {
   const router = useRouter();
   const [isReadOnly, setIsReadOnly] = React.useState(false);
 
@@ -346,7 +350,7 @@ export default function NewCustomerPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">City</label>
                   <Input

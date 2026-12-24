@@ -441,6 +441,17 @@ export const tripService = {
       }
     }
 
+    // 2b. Trip completion lifecycle guard: reject cancelled, future, or currently active trips
+    if (data.status === "COMPLETED" && existing.status !== "COMPLETED") {
+      if (existing.status === "CANCELLED") {
+        throw new ValidationError("Cancelled trips cannot be marked completed.");
+      }
+      const effectiveEndDate = data.endDate !== undefined ? new Date(data.endDate) : new Date(existing.endDate);
+      if (effectiveEndDate.getTime() > Date.now()) {
+        throw new ValidationError("Future or currently active trips cannot be marked completed before their end date.");
+      }
+    }
+
     // 3. Perform scoped update
     return prisma.trip.update({
       where: { id: tripId },

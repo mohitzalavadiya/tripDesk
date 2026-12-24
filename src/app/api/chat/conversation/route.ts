@@ -1,4 +1,4 @@
-import { requireAgencyOwnerChatAccess,
+import { requireAgencyMemberChatAccess,
   enforceStaffPermission,
 } from "@/lib/api";
 import { handleApiError } from "@/lib/api/errors";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const context = await requireAgencyOwnerChatAccess();
+    const context = await requireAgencyMemberChatAccess();
     await enforceStaffPermission(context.dbUser.role, context.agencyId, context.dbUser.id, "SUPPORT_CHAT", "VIEW");
     const conversation = await platformChatService.getOrCreateConversation(context.agencyId);
 

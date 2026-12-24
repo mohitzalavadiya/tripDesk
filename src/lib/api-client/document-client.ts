@@ -18,6 +18,7 @@ export interface DocumentItem {
   tripId?: string | null;
   tripNumber?: string | null;
   tripTitle?: string | null;
+  activeShareToken?: string | null;
   customerId: string;
   customerName: string;
   customerPhone?: string | null;

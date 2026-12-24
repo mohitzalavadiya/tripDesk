@@ -156,7 +156,7 @@ function formatDispatchStatus(status?: string | null): string {
 }
 
 export default function BookingDetailPage() {
-  const { isAgencyOwner, isAgencyStaff: __isStaffGuard, hasStaffPermission: __hasStaffPermGuard } = useAuth();
+  const { isAgencyStaff: __isStaffGuard, hasStaffPermission: __hasStaffPermGuard } = useAuth();
   if (__isStaffGuard && !__hasStaffPermGuard("BOOKING_DETAIL", "view")) {
     return (
       <div className="max-w-7xl mx-auto p-4 sm:p-6">
@@ -169,6 +169,17 @@ export default function BookingDetailPage() {
     );
   }
 
+  return <BookingDetailPageContent />;
+}
+
+function BookingDetailPageContent() {
+  const { isAgencyOwner, hasStaffPermission } = useAuth();
+  const canRecordPayment = isAgencyOwner || hasStaffPermission("PAYMENTS", "recordReceipt");
+  const canDeletePayment = isAgencyOwner || hasStaffPermission("PAYMENTS", "delete");
+  const canViewInvoices = isAgencyOwner || hasStaffPermission("INVOICES", "view");
+  const canCreateInvoice = isAgencyOwner || hasStaffPermission("INVOICES", "create");
+  const canUpdateInvoice = isAgencyOwner || hasStaffPermission("INVOICES", "update");
+  const canViewEnquiryDetail = isAgencyOwner || hasStaffPermission("ENQUIRY_DETAIL", "view");
   const params = useParams();
   const router = useRouter();
   const bookingId = params.id as string;
@@ -444,8 +455,11 @@ export default function BookingDetailPage() {
     try {
       const doc = bookingDocs.find((d) => d.id === docId);
       const docTitle = doc?.title || docNum;
-      const portalUrl = typeof window !== "undefined" && booking?.tripId ? `${window.location.origin}/customer/trips/${booking.tripId}/documents` : (typeof window !== "undefined" ? `${window.location.origin}/customer` : "");
-      const message = `*Travel Document: ${docTitle}*\n\nHello ${booking?.customer?.name || "Traveler"},\nYour travel document (${docNum}) for booking #${booking?.bookingNumber} is available in your traveler portal:\n${portalUrl}`;
+      const shareToken = booking?.trip?.publicShareLinks?.[0]?.tokenHash;
+      const portalUrl = typeof window !== "undefined" && shareToken ? `${window.location.origin}/trip/${shareToken}#documents` : "";
+      const message = portalUrl
+        ? `*Travel Document: ${docTitle}*\n\nHello ${booking?.customer?.name || "Traveler"},\nYour travel document (${docNum}) for booking #${booking?.bookingNumber} is available in your traveler portal:\n${portalUrl}`
+        : `*Travel Document: ${docTitle}*\n\nHello ${booking?.customer?.name || "Traveler"},\nYour travel document (${docNum}) for booking #${booking?.bookingNumber} has been issued and is ready.`;
       const res = openWhatsAppChat(booking?.customer?.phone, message);
       if (!res.success) {
         toast.error(res.error || "Customer does not have a valid WhatsApp phone number.");
@@ -534,6 +548,28 @@ export default function BookingDetailPage() {
       <div className="max-w-[1550px] mx-auto px-2.5 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
         {isReadOnly && <ReadOnlyBanner moduleName="Booking Workspace" />}
 
+        {booking.status === BookingStatus.DRAFT && (
+          <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs">
+            <div className="flex items-start gap-2.5">
+              <Clock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Draft Booking — Confirmation Pending</p>
+                <p className="text-[11px] text-amber-800 mt-0.5">
+                  This booking was initialized as a Draft. Update Operational Status to <strong>Confirmed</strong> once advance payment or traveler confirmation is received to finalize the booking and convert any linked enquiry.
+                </p>
+              </div>
+            </div>
+            {booking.quotation && (
+              <Link
+                href={`/trips/${booking.tripId}/quotation?quotationId=${encodeURIComponent(booking.quotation.id)}`}
+                className="text-[11px] font-bold text-amber-900 hover:underline shrink-0"
+              >
+                View Source Proposal ({booking.quotation.quotationNumber}) →
+              </Link>
+            )}
+          </div>
+        )}
+
         {/* Top Hero Command Header */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 bg-white border border-slate-200/80 rounded-2xl p-3.5 sm:p-6 shadow-xs relative overflow-hidden">
           <div className="space-y-3 z-10">
@@ -586,6 +622,26 @@ export default function BookingDetailPage() {
                 <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <span>Booked on: {formatDateDisplay(booking.bookingDate)}</span>
               </span>
+              {booking.enquiry && (
+                <>
+                  <span className="text-slate-300 hidden min-[380px]:inline">•</span>
+                  {canViewEnquiryDetail ? (
+                    <Link
+                      href={`/enquiries/${booking.enquiry.id}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold transition-colors"
+                      title={booking.enquiry.title || "Open linked enquiry"}
+                    >
+                      <FileText className="h-3 w-3 shrink-0" />
+                      <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+                      <FileText className="h-3 w-3 shrink-0" />
+                      <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
+                    </span>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -623,89 +679,121 @@ export default function BookingDetailPage() {
               </Button>
             )}
 
-            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
-              <Button
-                onClick={handleOpenAddPayment}
-                disabled={isReadOnly}
-                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <CreditCard className="h-4 w-4 shrink-0" />
-                Add Payment
-              </Button>
+            {(canRecordPayment || canViewInvoices) && (
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                {canRecordPayment && (
+                  <Button
+                    onClick={handleOpenAddPayment}
+                    disabled={isReadOnly}
+                    className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <CreditCard className="h-4 w-4 shrink-0" />
+                    Add Payment
+                  </Button>
+                )}
 
-              {/* Booking & Invoice Actions Dropdown */}
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full sm:w-auto justify-center bg-white hover:bg-slate-50 border-slate-200 h-9 px-3 font-semibold text-xs rounded-xl shadow-2xs gap-1 cursor-pointer"
-                    >
-                      Actions
-                      <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                    </Button>
-                  }
-                />
-              <DropdownMenuContent align="end" className="bg-white border border-slate-200 shadow-md rounded-xl p-1 w-52">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[10px] font-bold uppercase text-slate-400 px-2 py-1">
-                    Invoice Actions
-                  </DropdownMenuLabel>
-                  {activeInvoice ? (
-                    <>
-                      {/* Hidden /invoices/[id] page link preserved commented for future restoration:
-                      <DropdownMenuItem
-                        onClick={() => router.push(`/invoices/${activeInvoice.id}`)}
-                        className="text-xs cursor-pointer rounded-md"
-                      >
-                        <FileText className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                        View Invoice ({activeInvoice.invoiceNumber || "Draft"})
-                      </DropdownMenuItem>
-                      */}
-                      <DropdownMenuItem
-                        onClick={() => window.open(`/api/invoices/${activeInvoice.id}/pdf`, "_blank")}
-                        className="text-xs cursor-pointer rounded-md"
-                      >
-                        <Download className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                        Download Invoice PDF
-                      </DropdownMenuItem>
-                      {activeInvoice.status === "DRAFT" && (
-                        <DropdownMenuItem
-                          onClick={() => openRegenerateInvoiceConfirm(activeInvoice.id)}
-                          disabled={isReadOnly || actionLoading}
-                          className="text-xs cursor-pointer rounded-md"
+                {/* Booking & Invoice Actions Dropdown */}
+                {canViewInvoices && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full sm:w-auto justify-center bg-white hover:bg-slate-50 border-slate-200 h-9 px-3 font-semibold text-xs rounded-xl shadow-2xs gap-1 cursor-pointer"
                         >
-                          <RefreshCw className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                          Regenerate Invoice
+                          Actions
+                          <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        </Button>
+                      }
+                    />
+                  <DropdownMenuContent align="end" className="bg-white border border-slate-200 shadow-md rounded-xl p-1 w-52">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="text-[10px] font-bold uppercase text-slate-400 px-2 py-1">
+                        Invoice Actions
+                      </DropdownMenuLabel>
+                      {activeInvoice ? (
+                        <>
+                          {/* Hidden /invoices/[id] page link preserved commented for future restoration:
+                          <DropdownMenuItem
+                            onClick={() => router.push(`/invoices/${activeInvoice.id}`)}
+                            className="text-xs cursor-pointer rounded-md"
+                          >
+                            <FileText className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                            View Invoice ({activeInvoice.invoiceNumber || "Draft"})
+                          </DropdownMenuItem>
+                          */}
+                          <DropdownMenuItem
+                            onClick={() => window.open(`/api/invoices/${activeInvoice.id}/pdf`, "_blank")}
+                            className="text-xs cursor-pointer rounded-md"
+                          >
+                            <Download className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                            Download Invoice PDF
+                          </DropdownMenuItem>
+                          {canUpdateInvoice && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setConfirmAction({
+                                  title: "Regenerate Invoice?",
+                                  description: "This will refresh the invoice using the latest booking details and financial values. The existing invoice number will remain unchanged.",
+                                  confirmText: "Regenerate Invoice",
+                                  variant: "default",
+                                  action: async () => {
+                                    try {
+                                      setActionLoading(true);
+                                      const res = await fetch(`/api/invoices/${activeInvoice.id}/regenerate`, {
+                                        method: "POST",
+                                      });
+                                      const json = await res.json();
+                                      if (!res.ok) {
+                                        throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
+                                      }
+                                      toast.success("Invoice regenerated successfully with latest booking values.");
+                                      setConfirmAction(null);
+                                      await fetchBooking(true);
+                                    } catch (err: any) {
+                                      toast.error(err?.message || "Failed to regenerate invoice.");
+                                    } finally {
+                                      setActionLoading(false);
+                                    }
+                                  },
+                                });
+                              }}
+                              disabled={isReadOnly || actionLoading || activeInvoice.status === "CANCELLED"}
+                              className="text-xs cursor-pointer rounded-md"
+                            >
+                              <RefreshCw className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                              Regenerate Invoice
+                            </DropdownMenuItem>
+                          )}
+                        </>
+                      ) : canCreateInvoice && (booking.status === BookingStatus.CONFIRMED ||
+                          booking.status === BookingStatus.ONGOING ||
+                          booking.status === BookingStatus.COMPLETED) ? (
+                        <DropdownMenuItem
+                          onClick={handleGenerateInvoice}
+                          disabled={generatingInvoice || isReadOnly}
+                          className="text-xs cursor-pointer rounded-md font-medium text-indigo-600 hover:bg-indigo-50"
+                        >
+                          {generatingInvoice ? (
+                            <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Receipt className="mr-2 h-3.5 w-3.5 text-indigo-600" />
+                          )}
+                          Generate Invoice
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem disabled className="text-xs text-slate-400">
+                          <Lock className="mr-2 h-3.5 w-3.5 text-slate-300" />
+                          Invoice Not Available
                         </DropdownMenuItem>
                       )}
-                    </>
-                  ) : (booking.status === BookingStatus.CONFIRMED ||
-                      booking.status === BookingStatus.ONGOING ||
-                      booking.status === BookingStatus.COMPLETED) ? (
-                    <DropdownMenuItem
-                      onClick={handleGenerateInvoice}
-                      disabled={generatingInvoice || isReadOnly}
-                      className="text-xs cursor-pointer rounded-md font-medium text-indigo-600 hover:bg-indigo-50"
-                    >
-                      {generatingInvoice ? (
-                        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Receipt className="mr-2 h-3.5 w-3.5 text-indigo-600" />
-                      )}
-                      Generate Invoice
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem disabled className="text-xs text-slate-400">
-                      <Lock className="mr-2 h-3.5 w-3.5 text-slate-300" />
-                      Invoice Not Available
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            </div>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1551,28 +1639,32 @@ export default function BookingDetailPage() {
                   </p>
                 </div>
 
-                <Button
-                  size="sm"
-                  onClick={handleOpenAddPayment}
-                  disabled={isReadOnly}
-                  className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold h-8 rounded-lg cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1 shrink-0" /> Log Payment
-                </Button>
+                {canRecordPayment && (
+                  <Button
+                    size="sm"
+                    onClick={handleOpenAddPayment}
+                    disabled={isReadOnly}
+                    className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold h-8 rounded-lg cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1 shrink-0" /> Log Payment
+                  </Button>
+                )}
               </div>
 
               {booking.payments?.length === 0 ? (
                 <div className="p-10 text-center space-y-2">
                   <CreditCard className="h-8 w-8 text-slate-300 mx-auto" />
                   <p className="text-xs text-slate-500 font-medium">No payments recorded against this booking yet.</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleOpenAddPayment}
-                    className="text-xs h-8 cursor-pointer mt-2"
-                  >
-                    Record First Deposit
-                  </Button>
+                  {canRecordPayment && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleOpenAddPayment}
+                      className="text-xs h-8 cursor-pointer mt-2"
+                    >
+                      Record First Deposit
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1613,14 +1705,18 @@ export default function BookingDetailPage() {
                             {formatCurrency(Number(p.amount))}
                           </TableCell>
                           <TableCell className="py-3 px-4 text-right">
-                            <button
-                              onClick={() => handleDeletePayment(p.id, p.paymentNumber)}
-                              disabled={isReadOnly}
-                              title="Archive Payment"
-                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {canDeletePayment ? (
+                              <button
+                                onClick={() => handleDeletePayment(p.id, p.paymentNumber)}
+                                disabled={isReadOnly}
+                                title="Archive Payment"
+                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-300">—</span>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1708,7 +1804,8 @@ export default function BookingDetailPage() {
             </div>
 
             {/* Invoice Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
+            {canViewInvoices && (
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                   <Receipt className="h-4 w-4 text-indigo-600 shrink-0" />
@@ -1797,7 +1894,7 @@ export default function BookingDetailPage() {
                       </a>
                     </div>
 
-                    {activeInvoice.status === "DRAFT" && (
+                    {canUpdateInvoice && activeInvoice.status !== "CANCELLED" && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -1812,7 +1909,7 @@ export default function BookingDetailPage() {
                     )}
                   </div>
                 </div>
-              ) : (booking.status === BookingStatus.CONFIRMED ||
+              ) : canCreateInvoice && (booking.status === BookingStatus.CONFIRMED ||
                   booking.status === BookingStatus.ONGOING ||
                   booking.status === BookingStatus.COMPLETED) ? (
                 <div className="space-y-3 text-xs">
@@ -1855,6 +1952,7 @@ export default function BookingDetailPage() {
                 </div>
               )}
             </div>
+            )}
 
             {/* Customer Contact Card */}
             <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-3.5">

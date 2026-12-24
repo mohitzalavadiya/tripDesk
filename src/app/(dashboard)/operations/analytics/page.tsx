@@ -229,13 +229,13 @@ export default function OperationsAnalyticsPage() {
 
         {/* Section 3: Financial Variance & Guest Satisfaction */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {isAgencyOwner ? (
+          {(isAgencyOwner || hasStaffPermission("FINANCE", "commercialMargins")) ? (
             <OperationsFinancialAnalyticsCard financialData={data?.financial} loading={loading} />
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-center items-center text-center space-y-2">
               <h4 className="text-sm font-bold text-slate-800">Financial Variance Analysis</h4>
               <p className="text-xs text-slate-500 max-w-sm">
-                Financial variance audits and supplier margins are reserved for Agency Owners.
+                Financial variance audits and supplier margins require the Commercial Margins permission under Finance.
               </p>
             </div>
           )}

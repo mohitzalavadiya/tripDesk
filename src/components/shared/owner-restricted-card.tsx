@@ -13,8 +13,8 @@ interface OwnerRestrictedCardProps {
 
 export function OwnerRestrictedCard({
   featureName,
-  badgeText = "Owner Restricted",
-  description = "This module contains commercial margins, financial administration, or workspace settings restricted to the Agency Owner.",
+  badgeText = "Access Restricted",
+  description = "You do not currently have permission to access this module. Please contact your Agency Owner or administrator to request access.",
 }: OwnerRestrictedCardProps) {
   return (
     <div className="w-full max-w-2xl mx-auto my-12 p-8 bg-white border border-amber-200/80 rounded-2xl shadow-sm text-center">

@@ -179,7 +179,7 @@ export default function TripOperationsDetailPage() {
     if (!tripId) return;
 
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       setError(null);
 
       // 1. Fetch Operation
@@ -1606,7 +1606,7 @@ export default function TripOperationsDetailPage() {
           onClose={() => setIsTravelKitModalOpen(false)}
           tripTitle={operation.trip.title}
           tripNumber={operation.trip.tripNumber || "N/A"}
-          readinessScore={readiness?.score || 100}
+          readinessScore={readiness?.score ?? 0}
           totalHotels={readiness?.totalHotels || operation.hotelConfirmations?.length || 0}
           confirmedHotels={readiness?.confirmedHotels || 0}
           totalVehicles={readiness?.totalVehicles || operation.vehicleDispatches?.length || 0}

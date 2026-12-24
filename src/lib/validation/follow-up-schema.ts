@@ -16,6 +16,8 @@ export const globalFollowUpQuerySchema = z.object({
   enquiryId: z.string().trim().optional(),
   customerId: z.string().trim().optional(),
   assignedToUserId: z.string().trim().optional(),
+  assignedTo: z.string().trim().optional(),
+  assigneeScope: z.enum(["all", "my"]).optional(),
   startDate: z.string().trim().optional(),
   endDate: z.string().trim().optional(),
   sortBy: z.enum(["scheduledAt", "createdAt", "priority", "status"]).default("scheduledAt").optional(),
@@ -32,6 +34,8 @@ export const followUpSummaryQuerySchema = z.object({
   priority: z.nativeEnum(EnquiryPriority).optional(),
   search: z.string().trim().optional(),
   assignedToUserId: z.string().trim().optional(),
+  assignedTo: z.string().trim().optional(),
+  assigneeScope: z.enum(["all", "my"]).optional(),
   startDate: z.string().trim().optional(),
   endDate: z.string().trim().optional(),
 });

@@ -93,6 +93,10 @@ export default function CustomersPage() {
     );
   }
 
+  return <CustomersPageContent />;
+}
+
+function CustomersPageContent() {
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
 
@@ -117,6 +121,7 @@ export default function CustomersPage() {
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [cityFilter, setCityFilter] = React.useState("");
+  const [debouncedCityFilter, setDebouncedCityFilter] = React.useState("");
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [pagination, setPagination] = React.useState({
@@ -135,6 +140,14 @@ export default function CustomersPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedCityFilter(cityFilter);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [cityFilter]);
+
   // Fetch real customers from PostgreSQL API
   const fetchCustomers = React.useCallback(async (isSilent = false) => {
     try {
@@ -143,7 +156,7 @@ export default function CustomersPage() {
 
       const res = await customerClient.getCustomers({
         search: debouncedSearch || undefined,
-        city: cityFilter || undefined,
+        city: debouncedCityFilter.trim() || undefined,
         includeArchived,
         page,
         limit: 20,
@@ -163,7 +176,7 @@ export default function CustomersPage() {
     } finally {
       if (!isSilent) setLoading(false);
     }
-  }, [debouncedSearch, cityFilter, includeArchived, page]);
+  }, [debouncedSearch, debouncedCityFilter, includeArchived, page]);
 
   React.useEffect(() => {
     fetchCustomers();
@@ -304,7 +317,7 @@ export default function CustomersPage() {
               <Inbox className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Enquiries Generated</span>
+              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Enquiries (This Page)</span>
               <h4 className="text-base sm:text-lg font-black text-slate-900 mt-0.5">{totalEnquiries}</h4>
             </div>
           </div>
@@ -314,7 +327,7 @@ export default function CustomersPage() {
               <Compass className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Trips Planned</span>
+              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Trips (This Page)</span>
               <h4 className="text-base sm:text-lg font-black text-slate-900 mt-0.5">{totalTrips}</h4>
             </div>
           </div>
@@ -324,7 +337,7 @@ export default function CustomersPage() {
               <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Confirmed Bookings</span>
+              <span className="text-[9px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-tight block leading-tight truncate">Bookings (This Page)</span>
               <h4 className="text-base sm:text-lg font-black text-emerald-700 mt-0.5">{totalBookings}</h4>
             </div>
           </div>
@@ -353,7 +366,25 @@ export default function CustomersPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative w-full sm:w-44">
+                  <MapPin className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+                  <Input
+                    placeholder="Filter by city..."
+                    value={cityFilter}
+                    onChange={(e) => setCityFilter(e.target.value)}
+                    className="pl-8 pr-7 h-9 text-xs bg-slate-50/70 border-slate-200 rounded-xl"
+                  />
+                  {cityFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setCityFilter("")}
+                      className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
                 <label className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
                   <input
                     type="checkbox"

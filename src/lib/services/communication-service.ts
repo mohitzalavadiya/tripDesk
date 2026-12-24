@@ -5,6 +5,7 @@ CommunicationEventPayload,
 SendResult,
 } from "@/lib/communication/types";
 import { prisma } from "@/lib/prisma";
+import { resolveActiveTripPortalUrl } from "./portal-link-helper";
 import {
 ListCommunicationLogsInput,
 ListPublicNotificationsInput,
@@ -772,6 +773,8 @@ export class CommunicationService {
       travelDates: `${startDateFormatted} — ${endDateFormatted}`,
     };
 
+    const portalUrl = await resolveActiveTripPortalUrl(agencyId, booking.tripId);
+
     // Send Email
     if (booking.customer.email) {
       await this.sendCommunication(agencyId, {
@@ -784,7 +787,7 @@ export class CommunicationService {
         channel: NotificationChannel.EMAIL,
         title: `Reservation Confirmed: #${booking.bookingNumber}`,
         message: `Your travel booking #${booking.bookingNumber} for ${booking.trip.title} is confirmed. Dates: ${startDateFormatted} to ${endDateFormatted}.`,
-        linkUrl: `/customer/trips/${booking.tripId}`,
+        linkUrl: portalUrl,
         recipient: { name: booking.customer.name, email: booking.customer.email },
         metadata,
         idempotencyKey: `booking-conf-email-${booking.id}`,
@@ -803,7 +806,7 @@ export class CommunicationService {
         channel: NotificationChannel.WHATSAPP,
         title: `Reservation Confirmed: #${booking.bookingNumber}`,
         message: `Your booking #${booking.bookingNumber} is confirmed!`,
-        linkUrl: `/customer/trips/${booking.tripId}`,
+        linkUrl: portalUrl,
         recipient: { name: booking.customer.name, phone: booking.customer.phone },
         metadata,
         idempotencyKey: `booking-conf-wa-${booking.id}`,
@@ -836,18 +839,21 @@ export class CommunicationService {
       paymentMethod: payment.paymentMethod,
     };
 
+    const paymentTripId = payment.tripId || payment.booking?.tripId;
+    const portalUrl = await resolveActiveTripPortalUrl(agencyId, paymentTripId, "#payments");
+
     // Send Email
     if (payment.customer.email) {
       await this.sendCommunication(agencyId, {
         agencyId,
         customerId: payment.customer.id,
         bookingId: payment.bookingId,
-        tripId: payment.tripId || payment.booking?.tripId,
+        tripId: paymentTripId,
         type: CustomerNotificationType.PAYMENT_RECEIVED,
         channel: NotificationChannel.EMAIL,
         title: `Payment Receipt: ₹${formattedAmount}`,
         message: `We received your payment of ₹${formattedAmount} for booking ${bookingNumber}. Receipt: ${payment.paymentNumber}.`,
-        linkUrl: payment.tripId ? `/customer/trips/${payment.tripId}/payments` : "/customer",
+        linkUrl: portalUrl,
         recipient: { name: payment.customer.name, email: payment.customer.email },
         metadata,
         idempotencyKey: `pay-rcvd-email-${payment.id}`,
@@ -860,12 +866,12 @@ export class CommunicationService {
         agencyId,
         customerId: payment.customer.id,
         bookingId: payment.bookingId,
-        tripId: payment.tripId || payment.booking?.tripId,
+        tripId: paymentTripId,
         type: CustomerNotificationType.PAYMENT_RECEIVED,
         channel: NotificationChannel.WHATSAPP,
         title: `Payment Receipt: ₹${formattedAmount}`,
         message: `Payment received of ₹${formattedAmount} for booking ${bookingNumber}.`,
-        linkUrl: payment.tripId ? `/customer/trips/${payment.tripId}/payments` : "/customer",
+        linkUrl: portalUrl,
         recipient: { name: payment.customer.name, phone: payment.customer.phone },
         metadata,
         idempotencyKey: `pay-rcvd-wa-${payment.id}`,
@@ -1021,6 +1027,7 @@ export class CommunicationService {
       const idempotencyKey = `auto-travel-rem-${trip.id}-${departureFormatted}`;
 
       if (trip.customer.email && settings.emailEnabled) {
+        const portalUrl = await resolveActiveTripPortalUrl(agencyId, trip.id);
         await this.sendCommunication(agencyId, {
           agencyId,
           customerId: trip.customerId,
@@ -1031,7 +1038,7 @@ export class CommunicationService {
           title: `Upcoming Departure: ${trip.title}`,
           message: `Your trip to ${trip.title} begins on ${departureFormatted}. Please check your vouchers and documents.`,
           recipient: { name: trip.customer.name, email: trip.customer.email },
-          linkUrl: `/customer/trips/${trip.id}`,
+          linkUrl: portalUrl,
           metadata,
           idempotencyKey: `${idempotencyKey}-email`,
         });
@@ -1091,10 +1098,10 @@ export class CommunicationService {
     for (const trip of completedTrips) {
       if (!trip.customer || trip.feedbacks.length > 0) continue; // Skip if already reviewed
 
-      const feedbackUrl = `/customer/trips/${trip.id}/feedback`;
+      const feedbackUrl = await resolveActiveTripPortalUrl(agencyId, trip.id, "#feedback");
       const metadata = {
         destination: trip.title,
-        feedbackUrl,
+        ...(feedbackUrl ? { feedbackUrl } : {}),
       };
 
       const idempotencyKey = `auto-feedback-req-${trip.id}`;

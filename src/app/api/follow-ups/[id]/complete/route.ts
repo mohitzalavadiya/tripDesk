@@ -32,7 +32,22 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const body = await validateJson(completeFollowUpSchema, request);
 
-    const result = await followUpService.completeFollowUp(context.agencyId, id, body, context.dbUser.id);
+    if (body.scheduleNext && body.nextFollowUp) {
+      await enforceStaffPermission(
+        context.dbUser.role,
+        context.agencyId,
+        context.dbUser.id,
+        "FOLLOW_UPS",
+        "CREATE",
+        "You do not have permission to schedule new follow-ups."
+      );
+    }
+
+    const result = await followUpService.completeFollowUp(context.agencyId, id, body, context.dbUser.id, {
+      userId: context.dbUser.id,
+      userName: context.dbUser.name || context.dbUser.email || (context.isAgencyOwner ? "Agency Owner" : "Staff Member"),
+      role: context.dbUser.role,
+    });
 
     return apiSuccess(result);
   } catch (error) {

@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, props: RouteProps) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "CUSTOMERS",
+        "CUSTOMER_DETAIL",
         "VIEW"
       );
       if (!canView) {
@@ -73,7 +73,7 @@ export async function PATCH(request: NextRequest, props: RouteProps) {
         context.dbUser.role,
         context.agencyId,
         context.dbUser.id,
-        "CUSTOMERS",
+        "CUSTOMER_DETAIL",
         "UPDATE"
       );
       if (!canUpdate) {
