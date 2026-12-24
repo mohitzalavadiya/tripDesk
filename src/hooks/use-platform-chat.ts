@@ -543,13 +543,11 @@ export function usePlatformChatUnreadCount() {
 
     if (typeof window !== "undefined") {
       window.addEventListener("tripdesk:chat-unread-updated", handleUpdate);
-      window.addEventListener("focus", handleUpdate);
     }
 
     return () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("tripdesk:chat-unread-updated", handleUpdate);
-        window.removeEventListener("focus", handleUpdate);
       }
     };
   }, [refreshUnreadCount]);

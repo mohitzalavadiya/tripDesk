@@ -7,8 +7,14 @@ import { AssignLeadModal } from "@/components/enquiries/assign-lead-modal";
 import { PriorityBadge,StatusBadge } from "@/components/enquiries/status-badge";
 import { QuickLogModal } from "@/components/enquiries/quick-log-modal";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DestinationMultiSelect } from "@/components/shared/destination-multi-select";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { classifyEnquiryUrgency, stripIdempotencyMarker } from "@/lib/utils/crm-urgency";
+import { formatEmbeddedEnums, formatEnumLabel } from "@/lib/utils/enum-formatters";
+import {
+  formatDestinationSummaryFromIds,
+  matchDestinationIdsFromText,
+} from "@/lib/utils/destination-matching";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,13 +43,14 @@ SelectValue,
 import { Textarea } from "@/components/ui/textarea";
 import {
 CrmTimelineEvent,
+destinationClient,
 enquiryClient,
 EnquiryWithRelations,
 } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/costing-engine";
-import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { STANDARD_LOST_REASONS } from "@/lib/validation/enquiry-schema";
 import {
+Destination,
 EnquiryPriority,
 EnquirySource,
 EnquiryStatus,
@@ -62,7 +69,6 @@ Clock,
 Compass,
 ExternalLink,
 FileText,
-Info,
 Loader2,
 Mail,
 MessageSquare,
@@ -76,6 +82,7 @@ TrendingUp,
   UserCheck,
   UserX,
   Users,
+  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams,useRouter } from "next/navigation";
@@ -95,6 +102,10 @@ export default function EnquiryDetailPage() {
       </div>
     );
   }
+  return <EnquiryDetailPageInner />;
+}
+
+function EnquiryDetailPageInner() {
 
   return <EnquiryDetailPageContent />;
 }
@@ -122,8 +133,10 @@ function EnquiryDetailPageContent() {
   const [activeTab, setActiveTab] = React.useState<"overview" | "timeline" | "followups">("overview");
 
   // Edit Enquiry Modal State
+  const [destinations, setDestinations] = React.useState<Destination[]>([]);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [savingEdit, setSavingEdit] = React.useState(false);
+  const [editDestinationIds, setEditDestinationIds] = React.useState<string[]>([]);
   const [editForm, setEditForm] = React.useState({
     title: "",
     destination: "",
@@ -169,12 +182,9 @@ function EnquiryDetailPageContent() {
   // Convert to Trip Modal State
   const [isConvertOpen, setIsConvertOpen] = React.useState(false);
   const [tripTitle, setTripTitle] = React.useState("");
+  const [convertDestinationIds, setConvertDestinationIds] = React.useState<string[]>([]);
   const [tripNotes, setTripNotes] = React.useState("");
   const [converting, setConverting] = React.useState(false);
-
-  // Archive Enquiry Modal State
-  const [isArchiveOpen, setIsArchiveOpen] = React.useState(false);
-  const [archiving, setArchiving] = React.useState(false);
 
   // Cancel Enquiry Confirmation State
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false);
@@ -224,6 +234,23 @@ function EnquiryDetailPageContent() {
     if (id) fetchEnquiry();
   }, [id, fetchEnquiry]);
 
+  React.useEffect(() => {
+    destinationClient
+      .getDestinations({ limit: 200, status: "ACTIVE" })
+      .then((res) => {
+        if (res.success && res.data) {
+          setDestinations(res.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    if (enquiry && destinations.length > 0) {
+      setConvertDestinationIds(matchDestinationIdsFromText(enquiry.destination, destinations));
+    }
+  }, [enquiry, destinations]);
+
   // Handle Quick Log Completion & Timeline Refresh
   const handleQuickLogSuccess = async () => {
     await fetchEnquiry();
@@ -248,7 +275,7 @@ function EnquiryDetailPageContent() {
 
     try {
       await enquiryClient.transitionStage(id, { status });
-      toast.success(`Enquiry stage updated to ${status}.`);
+      toast.success(`Enquiry stage updated to ${formatEnumLabel(status)}.`);
       await fetchEnquiry();
     } catch (err: any) {
       toast.error(err?.message || "Failed to update stage.");
@@ -344,6 +371,9 @@ function EnquiryDetailPageContent() {
       const res = await enquiryClient.convertEnquiry(id, {
         title: tripTitle.trim() || undefined,
         notes: tripNotes.trim() || undefined,
+        ...(convertDestinationIds.length > 0
+          ? { destinationIds: convertDestinationIds }
+          : {}),
       });
 
       if (res.success && res.data) {
@@ -392,6 +422,8 @@ function EnquiryDetailPageContent() {
 
   const openEditModal = () => {
     if (!enquiry || !canEditEnquiry) return;
+    const matchedIds = matchDestinationIdsFromText(enquiry.destination, destinations);
+    setEditDestinationIds(matchedIds);
     setEditForm({
       title: enquiry.title || "",
       destination: enquiry.destination || "",
@@ -417,8 +449,12 @@ function EnquiryDetailPageContent() {
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEditEnquiry) return;
-    if (!editForm.destination.trim()) {
-      toast.error("Destination is required.");
+    const resolvedDestination =
+      editDestinationIds.length > 0
+        ? formatDestinationSummaryFromIds(editDestinationIds, destinations)
+        : editForm.destination.trim();
+    if (!resolvedDestination) {
+      toast.error("Please select at least one destination.");
       return;
     }
     if (editForm.adults < 1) {
@@ -440,8 +476,9 @@ function EnquiryDetailPageContent() {
     try {
       setSavingEdit(true);
       await enquiryClient.updateEnquiry(id, {
-        title: editForm.title.trim() || `${editForm.destination.trim()} Trip`,
-        destination: editForm.destination.trim(),
+        title: editForm.title.trim() || `${resolvedDestination} Trip`,
+        destination: resolvedDestination,
+        ...(editDestinationIds.length > 0 ? { destinationIds: editDestinationIds } : {}),
         origin: editForm.origin.trim() || null,
         startDate: editForm.startDate ? new Date(editForm.startDate) : null,
         endDate: editForm.endDate ? new Date(editForm.endDate) : null,
@@ -481,28 +518,6 @@ function EnquiryDetailPageContent() {
       await fetchEnquiry();
     } catch (err: any) {
       toast.error(err?.message || "Failed to remove follow-up.");
-    }
-  };
-
-  // Soft Archive Enquiry
-  const handleArchiveEnquiry = async () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!enquiry) return;
-
-    try {
-      setArchiving(true);
-      await enquiryClient.archiveEnquiry(id);
-      toast.success(`Enquiry ${enquiry.enquiryNumber} archived.`);
-      setIsArchiveOpen(false);
-      router.push("/enquiries");
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to archive enquiry.");
-    } finally {
-      setArchiving(false);
     }
   };
 
@@ -573,107 +588,236 @@ function EnquiryDetailPageContent() {
   const currentStageIndex = PIPELINE_STAGES.findIndex((s) => s.key === enquiry.status);
 
   return (
-    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
+    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Enquiry Workspace" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Compact Workspace Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <Link
                 href="/enquiries"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+                title="Back to Enquiries"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
               </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-blue-50 text-blue-700 border border-blue-100 shrink-0">
-                <Info className="h-3 w-3 text-blue-500" />
-                Lead CRM
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 break-words">
+                    {enquiry.title || `${enquiry.destination} Trip`}
+                  </h1>
+                  <span className="text-[11px] font-mono font-semibold text-slate-500">
+                    {enquiry.enquiryNumber}
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-xs font-semibold text-slate-600">
+                    {enquiry.customer?.id ? (
+                      <Link
+                        href={`/customers/${enquiry.customer.id}`}
+                        className="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold"
+                        title="View Customer 360 Workspace"
+                      >
+                        {enquiry.customer.name}
+                      </Link>
+                    ) : (
+                      enquiry.customer?.name
+                    )}
+                  </span>
+                  <StatusBadge status={enquiry.status} className="shrink-0" />
+                  <PriorityBadge priority={enquiry.priority} className="shrink-0" />
+                </div>
+              </div>
+            </div>
+
+            {/* Primary Compact Action Buttons */}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {enquiry.customer?.phone && (
+                <a
+                  href={`https://wa.me/${enquiry.customer.phone.replace(/[^0-9]/g, "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors shadow-2xs"
+                  title="Open WhatsApp Chat"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>WhatsApp</span>
+                </a>
+              )}
+
+              {canLogInteraction && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setQuickLogFollowUpId(null);
+                    setIsQuickLogOpen(true);
+                  }}
+                  disabled={isReadOnly}
+                  className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Log Interaction</span>
+                </Button>
+              )}
+
+              {canEditEnquiry && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={openEditModal}
+                  disabled={isReadOnly}
+                  className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Pencil className="h-3 w-3 text-slate-500" />
+                  <span>Edit</span>
+                </Button>
+              )}
+
+              {enquiry.convertedTripId ? (
+                <Button
+                  size="sm"
+                  onClick={() => router.push(`/trips/${enquiry.convertedTripId}`)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs gap-1 cursor-pointer"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  Open Trip
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => setIsConvertOpen(true)}
+                  disabled={isReadOnly || enquiry.status === "LOST" || enquiry.status === "CANCELLED" || enquiry.status === "CONVERTED"}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 px-2.5 rounded-lg shadow-xs gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  Convert to Trip
+                </Button>
+              )}
+
+              {(canReassignLead || canCreateFollowUp || canEditEnquiry || canDeleteEnquiry) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white hover:bg-slate-50 border-slate-200 h-8 w-8 p-0 rounded-lg shadow-2xs cursor-pointer"
+                        title="More actions"
+                      >
+                        <MoreVertical className="h-3.5 w-3.5 text-slate-500" />
+                      </Button>
+                    }
+                  />
+                  <DropdownMenuContent align="end" className="w-48 bg-white border border-slate-200 rounded-xl p-1 text-xs">
+                    <DropdownMenuGroup>
+                      {canReassignLead && (
+                        <DropdownMenuItem
+                          onClick={() => setIsAssignOpen(true)}
+                          disabled={isReadOnly}
+                          className="text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          <UserCheck className="h-3.5 w-3.5 mr-2 text-indigo-600" />
+                          {enquiry.assignedTo ? "Reassign Lead" : "Assign Owner"}
+                        </DropdownMenuItem>
+                      )}
+                      {canCreateFollowUp && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setFollowUpDate(new Date().toISOString().split("T")[0]);
+                            setIsFollowUpOpen(true);
+                          }}
+                          disabled={isReadOnly}
+                          className="text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                          Schedule Follow-up
+                        </DropdownMenuItem>
+                      )}
+                      {enquiry.status !== "LOST" && enquiry.status !== "CONVERTED" && enquiry.status !== "CANCELLED" && (
+                        <DropdownMenuItem
+                          onClick={() => setLostModalOpen(true)}
+                          disabled={isReadOnly}
+                          className="text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <XCircle className="h-3.5 w-3.5 mr-2 text-rose-500" />
+                          Mark as Lost
+                        </DropdownMenuItem>
+                      )}
+                      {canEditEnquiry && enquiry.status !== "CONVERTED" && enquiry.status !== "CANCELLED" && (
+                        <DropdownMenuItem
+                          onClick={() => setIsCancelConfirmOpen(true)}
+                          disabled={isReadOnly || cancellingEnquiry}
+                          className="text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <AlertCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
+                          Mark as Cancelled
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          </div>
+
+          {/* Metadata + Workflow Trail */}
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="flex items-center gap-1 font-medium">
+                <Compass className="h-3 w-3 text-indigo-500 shrink-0" />
+                <strong>{enquiry.destination}</strong>
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="flex items-center gap-1">
+                <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+                <strong>{formatDateDisplay(enquiry.startDate)} → {formatDateDisplay(enquiry.endDate)}</strong>
               </span>
               <span className="text-slate-300 hidden sm:inline">•</span>
-              <StatusBadge status={enquiry.status} className="shrink-0" />
-              <PriorityBadge priority={enquiry.priority} className="shrink-0" />
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 break-words">
-                {enquiry.title || `${enquiry.destination} Trip`}
-              </h1>
-              <span className="text-xs font-semibold text-slate-500">
-                {enquiry.enquiryNumber} •{" "}
-                {enquiry.customer?.id ? (
-                  <Link
-                    href={`/customers/${enquiry.customer.id}`}
-                    className="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold"
-                    title="View Customer 360 Workspace"
-                  >
-                    {enquiry.customer.name}
-                  </Link>
-                ) : (
-                  enquiry.customer?.name
-                )}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:gap-4 text-xs text-slate-600">
-              <span className="flex items-center gap-1 font-medium">
-                <Compass className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-                Destination: <strong>{enquiry.destination}</strong>
-              </span>
-              <span className="hidden sm:inline text-slate-300">•</span>
               <span className="flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                Dates: <strong>{formatDateDisplay(enquiry.startDate)} → {formatDateDisplay(enquiry.endDate)}</strong>
+                <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                Captured {formatDateDisplay(enquiry.createdAt)}
               </span>
-              <span className="hidden sm:inline text-slate-300">•</span>
-              <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                Captured on {formatDateDisplay(enquiry.createdAt)}
-              </span>
-              <span className="hidden sm:inline text-slate-300">•</span>
+              <span className="text-slate-300 hidden sm:inline">•</span>
               <button
                 type="button"
                 onClick={() => {
                   if (canReassignLead) setIsAssignOpen(true);
                 }}
                 disabled={isReadOnly || !canReassignLead}
-                className="inline-flex items-center gap-1.5 transition-all cursor-pointer font-medium disabled:cursor-default"
+                className="inline-flex items-center gap-1 transition-all cursor-pointer font-medium disabled:cursor-default"
                 title={canReassignLead ? "Click to assign or reassign lead" : "Lead reassignment requires permission"}
               >
                 {enquiry.assignedTo ? (
-                  <span className={`inline-flex items-center gap-1 text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-lg text-xs font-semibold ${canReassignLead && !isReadOnly ? "hover:bg-indigo-100" : ""}`}>
+                  <span className={`inline-flex items-center gap-1 text-indigo-800 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${canReassignLead && !isReadOnly ? "hover:bg-indigo-100" : ""}`}>
                     <UserCheck className="h-3 w-3 text-indigo-600" />
-                    Owner: <strong>{enquiry.assignedTo}</strong>
+                    {enquiry.assignedTo}
                   </span>
                 ) : (
-                  <span className={`inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-bold ${canReassignLead && !isReadOnly ? "hover:bg-amber-100" : ""}`}>
+                  <span className={`inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md text-[11px] font-bold ${canReassignLead && !isReadOnly ? "hover:bg-amber-100" : ""}`}>
                     <UserX className="h-3 w-3 text-amber-600" />
-                    {canReassignLead ? "Unassigned (Assign Lead)" : "Unassigned"}
+                    {canReassignLead ? "Unassigned" : "Unassigned"}
                   </span>
                 )}
               </button>
             </div>
 
-            {/* Sales Progression Trail (Lead → Trip → Proposal → Booking) */}
-            <div className="flex items-center gap-1.5 flex-wrap text-xs pt-1">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 hidden sm:inline">
-                Workflow:
-              </span>
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200/80">
-                <CheckCircle2 className="h-3 w-3 text-slate-500" />
-                <span>Lead Captured</span>
+            {/* Compact Sales Progression Trail */}
+            <div className="flex items-center gap-1 flex-wrap text-[11px]">
+              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200/80">
+                <CheckCircle2 className="h-2.5 w-2.5 text-slate-500" />
+                <span>Lead</span>
               </div>
               <span className="text-slate-300">→</span>
               {enquiry.convertedTrip ? (
                 <Link
                   href={`/trips/${enquiry.convertedTrip.id}`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 transition-colors"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 transition-colors"
                   title="Open Trip Itinerary Workspace"
                 >
-                  <Compass className="h-3 w-3 text-indigo-600" />
-                  <span>Trip: {enquiry.convertedTrip.tripNumber || "View"}</span>
-                  <span className="text-[9px] uppercase px-1 py-0.2 rounded bg-indigo-100 text-indigo-800">
+                  <Compass className="h-2.5 w-2.5 text-indigo-600" />
+                  <span>{enquiry.convertedTrip.tripNumber || "Trip"}</span>
+                  <span className="text-[9px] uppercase px-1 rounded bg-indigo-100 text-indigo-800">
                     {enquiry.convertedTrip.status}
                   </span>
                 </Link>
@@ -682,37 +826,37 @@ function EnquiryDetailPageContent() {
                   type="button"
                   onClick={() => setIsConvertOpen(true)}
                   disabled={isReadOnly || ["LOST", "CANCELLED", "CONVERTED"].includes(enquiry.status)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold border border-amber-200/80 transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold border border-amber-200/80 transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60"
                   title="Convert lead to trip workspace"
                 >
-                  <Plus className="h-3 w-3 text-amber-600" />
-                  <span>Trip: Not Created</span>
+                  <Plus className="h-2.5 w-2.5 text-amber-600" />
+                  <span>Trip: None</span>
                 </button>
               )}
               <span className="text-slate-300">→</span>
               {enquiry.convertedQuotation ? (
                 <Link
                   href={`/quotations/${enquiry.convertedQuotation.id}`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200 transition-colors"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200 transition-colors"
                   title="Open Quotation Proposal"
                 >
-                  <FileText className="h-3 w-3 text-emerald-600" />
-                  <span>Quote: {enquiry.convertedQuotation.quotationNumber}</span>
-                  <span className="text-[9px] uppercase px-1 py-0.2 rounded bg-emerald-100 text-emerald-800">
+                  <FileText className="h-2.5 w-2.5 text-emerald-600" />
+                  <span>{enquiry.convertedQuotation.quotationNumber}</span>
+                  <span className="text-[9px] uppercase px-1 rounded bg-emerald-100 text-emerald-800">
                     {enquiry.convertedQuotation.status}
                   </span>
                 </Link>
               ) : enquiry.convertedTripId ? (
                 <Link
                   href={`/trips/${enquiry.convertedTripId}/quotation`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-medium border border-slate-200 transition-colors"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-medium border border-slate-200 transition-colors"
                   title="Build quotation proposal in trip workspace"
                 >
-                  <Plus className="h-3 w-3 text-slate-400" />
+                  <Plus className="h-2.5 w-2.5 text-slate-400" />
                   <span>Quote: Pending</span>
                 </Link>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 text-slate-400 font-medium border border-slate-200">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-50 text-slate-400 font-medium border border-slate-200">
                   <span>Quote: Pending</span>
                 </span>
               )}
@@ -723,12 +867,12 @@ function EnquiryDetailPageContent() {
                   return (
                     <Link
                       href={`/bookings/${confirmedBooking.id}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold border border-emerald-300 hover:bg-emerald-200 transition-colors"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-bold border border-emerald-300 hover:bg-emerald-200 transition-colors"
                       title="Open Confirmed Booking Workspace"
                     >
-                      <CheckCircle2 className="h-3 w-3 text-emerald-700" />
-                      <span>Booking: #{confirmedBooking.bookingNumber}</span>
-                      <span className="text-[9px] uppercase px-1 py-0.2 rounded bg-emerald-200 text-emerald-900">
+                      <CheckCircle2 className="h-2.5 w-2.5 text-emerald-700" />
+                      <span>#{confirmedBooking.bookingNumber}</span>
+                      <span className="text-[9px] uppercase px-1 rounded bg-emerald-200 text-emerald-900">
                         {confirmedBooking.status}
                       </span>
                     </Link>
@@ -736,295 +880,153 @@ function EnquiryDetailPageContent() {
                 }
                 if (enquiry.status === "CONVERTED") {
                   return (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
-                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                      <span>Won / Converted</span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
+                      <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                      <span>Converted</span>
                     </span>
                   );
                 }
                 return (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 text-slate-400 font-medium border border-slate-200">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-50 text-slate-400 font-medium border border-slate-200">
                     <span>Booking: Awaiting</span>
                   </span>
                 );
               })()}
             </div>
+          </div>
 
-            {/* Next Action / Follow-up Urgency Banner */}
-            {(() => {
-              const urgencyResult = classifyEnquiryUrgency(enquiry);
-              const primaryAction = urgencyResult.primaryNextAction;
-              const isTerminal = ["CONVERTED", "LOST", "CANCELLED"].includes(enquiry.status);
+          {/* Next Action / Follow-up Urgency Strip */}
+          {(() => {
+            const urgencyResult = classifyEnquiryUrgency(enquiry);
+            const primaryAction = urgencyResult.primaryNextAction;
+            const isTerminal = ["CONVERTED", "LOST", "CANCELLED"].includes(enquiry.status);
 
-              if (primaryAction) {
-                const isOverdue = urgencyResult.urgency === "OVERDUE";
-                const isToday = urgencyResult.urgency === "DUE_TODAY";
-                return (
-                  <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${
-                    isOverdue
-                      ? "bg-rose-50/70 border-rose-200/80 text-rose-900"
-                      : isToday
-                      ? "bg-amber-50/70 border-amber-200/80 text-amber-900"
-                      : "bg-indigo-50/60 border-indigo-100 text-indigo-900"
-                  }`}>
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {primaryAction.type === "CALL" ? (
-                        <Phone className={`h-4 w-4 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
-                      ) : primaryAction.type === "WHATSAPP" ? (
-                        <MessageSquare className={`h-4 w-4 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
-                      ) : primaryAction.type === "EMAIL" ? (
-                        <Mail className={`h-4 w-4 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
-                      ) : (
-                        <Clock className={`h-4 w-4 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
-                      )}
-                      <div>
-                        <span className="font-bold">Next Action: </span>
-                        <span className="font-semibold">
-                          {primaryAction.type} •{" "}
-                          {new Date(primaryAction.scheduledAt).toLocaleDateString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                            month: "short",
-                            day: "numeric",
-                          })}{" "}
-                          at{" "}
-                          {new Date(primaryAction.scheduledAt).toLocaleTimeString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+            if (primaryAction) {
+              const isOverdue = urgencyResult.urgency === "OVERDUE";
+              const isToday = urgencyResult.urgency === "DUE_TODAY";
+              return (
+                <div className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                  isOverdue
+                    ? "bg-rose-50/70 border-rose-200/80 text-rose-900"
+                    : isToday
+                    ? "bg-amber-50/70 border-amber-200/80 text-amber-900"
+                    : "bg-indigo-50/60 border-indigo-100 text-indigo-900"
+                }`}>
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    {primaryAction.type === "CALL" ? (
+                      <Phone className={`h-3.5 w-3.5 shrink-0 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
+                    ) : primaryAction.type === "WHATSAPP" ? (
+                      <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
+                    ) : primaryAction.type === "EMAIL" ? (
+                      <Mail className={`h-3.5 w-3.5 shrink-0 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
+                    ) : (
+                      <Clock className={`h-3.5 w-3.5 shrink-0 ${isOverdue ? "text-rose-600" : isToday ? "text-amber-600" : "text-indigo-600"}`} />
+                    )}
+                    <div className="truncate">
+                      <span className="font-bold">Next: </span>
+                      <span className="font-semibold">
+                        {primaryAction.type} •{" "}
+                        {new Date(primaryAction.scheduledAt).toLocaleDateString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          month: "short",
+                          day: "numeric",
+                        })}{" "}
+                        at{" "}
+                        {new Date(primaryAction.scheduledAt).toLocaleTimeString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      {isOverdue && (
+                        <span className="ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-200/70 text-rose-800">
+                          Overdue {urgencyResult.daysDiff}d
                         </span>
-                        {isOverdue && (
-                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-200/70 text-rose-800">
-                            Overdue by {urgencyResult.daysDiff}d
-                          </span>
-                        )}
-                        {isToday && (
-                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/70 text-amber-800">
-                            Due Today
-                          </span>
-                        )}
-                        {primaryAction.notes && (
-                          <span className="ml-1 text-[11px] text-slate-500 italic max-w-xs truncate hidden md:inline">
-                            ({stripIdempotencyMarker(primaryAction.notes)})
-                          </span>
-                        )}
-                      </div>
+                      )}
+                      {isToday && (
+                        <span className="ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-200/70 text-amber-800">
+                          Due Today
+                        </span>
+                      )}
+                      {primaryAction.notes && (
+                        <span className="ml-1.5 text-[11px] text-slate-500 italic hidden md:inline">
+                          ({stripIdempotencyMarker(primaryAction.notes)})
+                        </span>
+                      )}
                     </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isReadOnly}
+                    onClick={() => {
+                      setQuickLogFollowUpId(primaryAction.id);
+                      setIsQuickLogOpen(true);
+                    }}
+                    className={`h-6.5 px-2 text-[11px] font-semibold rounded-md cursor-pointer transition-colors shadow-2xs ${
+                      isOverdue
+                        ? "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300"
+                        : isToday
+                        ? "bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300"
+                        : "bg-white hover:bg-indigo-100 text-indigo-800 border-indigo-200"
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    Log & Complete
+                  </Button>
+                </div>
+              );
+            }
+
+            if (!isTerminal) {
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-dashed border-amber-300 bg-amber-50/60 text-amber-900 text-[11px]">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      <strong className="font-bold">No Follow-up Scheduled:</strong> Schedule an interaction to keep this lead active.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       disabled={isReadOnly}
                       onClick={() => {
-                        setQuickLogFollowUpId(primaryAction.id);
+                        setQuickLogFollowUpId(null);
                         setIsQuickLogOpen(true);
                       }}
-                      className={`h-7 px-2.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors shadow-2xs ${
-                        isOverdue
-                          ? "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300"
-                          : isToday
-                          ? "bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300"
-                          : "bg-white hover:bg-indigo-100 text-indigo-800 border-indigo-200"
-                      }`}
+                      className="h-6.5 px-2 text-[11px] font-semibold bg-white text-teal-800 border-teal-300 hover:bg-teal-50 rounded-md cursor-pointer transition-colors shadow-2xs"
                     >
-                      <CheckCircle2 className="h-3 w-3 mr-1" />
-                      Log & Complete
+                      <Phone className="h-3 w-3 mr-1 text-teal-600" />
+                      Quick Log
                     </Button>
-                  </div>
-                );
-              }
-
-              if (!isTerminal) {
-                return (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 text-amber-900 text-xs">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>
-                        <strong className="font-bold">No Follow-up Scheduled:</strong> This lead has no pending next task. Schedule an interaction to keep it active.
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={isReadOnly}
-                        onClick={() => {
-                          setQuickLogFollowUpId(null);
-                          setIsQuickLogOpen(true);
-                        }}
-                        className="h-7 px-2.5 text-xs font-semibold bg-white text-teal-800 border-teal-300 hover:bg-teal-50 rounded-lg cursor-pointer transition-colors shadow-2xs"
-                      >
-                        <Phone className="h-3 w-3 mr-1 text-teal-600" />
-                        Quick Log Interaction
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={isReadOnly}
-                        onClick={() => {
-                          setFollowUpDate(new Date().toISOString().split("T")[0]);
-                          setIsFollowUpOpen(true);
-                        }}
-                        className="h-7 px-2.5 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-lg cursor-pointer transition-colors shadow-2xs"
-                      >
-                        <Plus className="h-3 w-3 mr-1" />
-                        Schedule Follow-up
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }
-
-              return null;
-            })()}
-          </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 z-10 w-full lg:w-auto min-w-0">
-              {enquiry.customer?.phone && (
-                <a
-                  href={`https://wa.me/${enquiry.customer.phone.replace(/[^0-9]/g, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 h-9 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors shadow-2xs"
-                  title="Open WhatsApp Chat"
-                >
-                  <MessageSquare className="h-4 w-4 text-emerald-600" />
-                  <span>WhatsApp</span>
-                </a>
-              )}
-
-              {canLogInteraction && (
-                <Button
-                  onClick={() => {
-                    setQuickLogFollowUpId(null);
-                    setIsQuickLogOpen(true);
-                  }}
-                  disabled={isReadOnly}
-                  className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs h-9 px-3.5 sm:px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Phone className="h-4 w-4" />
-                  <span>Log Interaction</span>
-                </Button>
-              )}
-
-              {canEditEnquiry && (
-                <Button
-                  variant="outline"
-                  onClick={openEditModal}
-                  disabled={isReadOnly}
-                  className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Pencil className="h-3.5 w-3.5 text-slate-500" />
-                  <span>Edit Enquiry</span>
-                </Button>
-              )}
-
-              {canReassignLead && (
-                <Button
-                  variant="outline"
-                  onClick={() => setIsAssignOpen(true)}
-                  disabled={isReadOnly}
-                  className="bg-white hover:bg-indigo-50 text-indigo-700 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs gap-1.5 cursor-pointer disabled:opacity-50"
-                  title="Assign or hand off lead"
-                >
-                  <UserCheck className="h-4 w-4 text-indigo-600" />
-                  <span>{enquiry.assignedTo ? "Reassign Lead" : "Assign Owner"}</span>
-                </Button>
-              )}
-
-            {enquiry.convertedTripId ? (
-              <Button
-                onClick={() => router.push(`/trips/${enquiry.convertedTripId}`)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-3.5 sm:px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer"
-              >
-                <Compass className="h-4 w-4" />
-                Open Converted Trip
-              </Button>
-            ) : (
-              <Button
-                onClick={() => setIsConvertOpen(true)}
-                disabled={isReadOnly || enquiry.status === "LOST" || enquiry.status === "CANCELLED" || enquiry.status === "CONVERTED"}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-9 px-3.5 sm:px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Compass className="h-4 w-4" />
-                Convert to Trip
-              </Button>
-            )}
-
-            {enquiry.status !== "LOST" && enquiry.status !== "CONVERTED" && enquiry.status !== "CANCELLED" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLostModalOpen(true)}
-                disabled={isReadOnly}
-                className="bg-white hover:bg-rose-50 text-rose-700 border-rose-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer"
-              >
-                Mark as Lost
-              </Button>
-            )}
-
-            {canCreateFollowUp && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setFollowUpDate(new Date().toISOString().split("T")[0]);
-                  setIsFollowUpOpen(true);
-                }}
-                disabled={isReadOnly}
-                className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5 mr-1 text-slate-400" />
-                Schedule Follow-up
-              </Button>
-            )}
-
-            {(canEditEnquiry || canDeleteEnquiry) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
                     <Button
-                      variant="outline"
+                      type="button"
                       size="sm"
-                      className="bg-white hover:bg-slate-50 border-slate-200 h-9 w-9 p-0 rounded-xl shadow-2xs cursor-pointer"
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        setFollowUpDate(new Date().toISOString().split("T")[0]);
+                        setIsFollowUpOpen(true);
+                      }}
+                      className="h-6.5 px-2 text-[11px] font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-md cursor-pointer transition-colors shadow-2xs"
                     >
-                      <MoreVertical className="h-4 w-4 text-slate-500" />
+                      <Plus className="h-3 w-3 mr-1" />
+                      Schedule
                     </Button>
-                  }
-                />
-                <DropdownMenuContent align="end" className="w-48 bg-white border border-slate-200 rounded-xl p-1 text-xs">
-                  <DropdownMenuGroup>
-                    {canEditEnquiry && enquiry.status !== "CONVERTED" && enquiry.status !== "CANCELLED" && (
-                      <DropdownMenuItem
-                        onClick={() => setIsCancelConfirmOpen(true)}
-                        disabled={isReadOnly || cancellingEnquiry}
-                        className="text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <AlertCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
-                        Mark as Cancelled
-                      </DropdownMenuItem>
-                    )}
-                    {canDeleteEnquiry && (
-                      <DropdownMenuItem
-                        onClick={() => setIsArchiveOpen(true)}
-                        disabled={isReadOnly}
-                        className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                        Archive Enquiry
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
+                  </div>
+                </div>
+              );
+            }
+
+            return null;
+          })()}
         </div>
 
         {/* PIPELINE STAGE PROGRESSION BAR */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/80 px-3 py-2.5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
               <TrendingUp className="h-3.5 w-3.5 text-indigo-600" />
@@ -1396,14 +1398,15 @@ function EnquiryDetailPageContent() {
                     No CRM activity records logged yet.
                   </div>
                 ) : (
-                  <div className="relative pl-5 sm:pl-6 space-y-5 sm:space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                  <div className="max-h-[420px] overflow-y-auto pr-2 overscroll-contain">
+                    <div className="relative pl-5 sm:pl-6 space-y-5 sm:space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
                     {timeline.map((ev) => (
                       <div key={ev.id} className="relative group">
                         <div className="absolute -left-[23px] sm:-left-[27px] top-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 shadow-sm" />
                         <div className="bg-slate-50/70 p-3 sm:p-3.5 rounded-xl border border-slate-200/80 text-xs space-y-1">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900">{ev.title}</span>
+                              <span className="font-bold text-slate-900">{formatEmbeddedEnums(ev.title)}</span>
                               {ev.actorName && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
                                   <Users className="h-2.5 w-2.5 text-indigo-500" />
@@ -1420,7 +1423,7 @@ function EnquiryDetailPageContent() {
                               })}
                             </span>
                           </div>
-                          <p className="text-slate-600 leading-relaxed">{ev.description}</p>
+                          <p className="text-slate-600 leading-relaxed">{formatEmbeddedEnums(ev.description)}</p>
                           {ev.changes && ev.changes.length > 0 && (
                             <div className="mt-2 pt-2 border-t border-slate-200/60 space-y-1">
                               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Modifications:</span>
@@ -1428,9 +1431,9 @@ function EnquiryDetailPageContent() {
                                 {ev.changes.map((c, idx) => (
                                   <div key={idx} className="bg-white/80 p-1.5 rounded-lg border border-slate-200/70">
                                     <span className="font-semibold text-slate-700">{c.label || c.field}: </span>
-                                    <span className="line-through text-slate-400 mr-1">{String(c.oldValue ?? "empty")}</span>
+                                    <span className="line-through text-slate-400 mr-1">{c.oldValue ? formatEnumLabel(c.oldValue) : "empty"}</span>
                                     <span className="text-slate-400">→</span>
-                                    <span className="text-teal-700 font-semibold ml-1">{String(c.newValue ?? "empty")}</span>
+                                    <span className="text-teal-700 font-semibold ml-1">{c.newValue ? formatEnumLabel(c.newValue) : "empty"}</span>
                                   </div>
                                 ))}
                               </div>
@@ -1448,6 +1451,7 @@ function EnquiryDetailPageContent() {
                         </div>
                       </div>
                     ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1573,7 +1577,7 @@ function EnquiryDetailPageContent() {
                             </p>
                             {f.outcome && (
                               <div className="mt-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 w-fit">
-                                <strong>Outcome:</strong> {f.outcome}
+                                <strong>Outcome:</strong> {formatEnumLabel(f.outcome)}
                               </div>
                             )}
                           </div>
@@ -1898,7 +1902,7 @@ function EnquiryDetailPageContent() {
             <form onSubmit={handleEditSubmit} className="space-y-4 mt-2 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="font-bold text-slate-700">Enquiry Title</label>
+                  <label className="font-bold text-slate-700">Trip Name</label>
                   <Input
                     value={editForm.title}
                     onChange={(e) => setEditForm((p) => ({ ...p, title: e.target.value }))}
@@ -1908,12 +1912,24 @@ function EnquiryDetailPageContent() {
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">Destination *</label>
-                  <Input
-                    value={editForm.destination}
-                    onChange={(e) => setEditForm((p) => ({ ...p, destination: e.target.value }))}
-                    required
-                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                  <DestinationMultiSelect
+                    value={editDestinationIds}
+                    onChange={(ids) => {
+                      setEditDestinationIds(ids);
+                      const summary = formatDestinationSummaryFromIds(ids, destinations);
+                      setEditForm((p) => ({
+                        ...p,
+                        destination: summary || (ids.length === 0 ? "" : p.destination),
+                      }));
+                    }}
+                    destinations={destinations}
+                    placeholder="Select destinations..."
                   />
+                  {editDestinationIds.length === 0 && editForm.destination && (
+                    <p className="text-[11px] text-amber-600 font-medium">
+                      Existing text destination: {editForm.destination}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">Origin City</label>
@@ -1951,7 +1967,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={1}
                     value={editForm.adults}
-                    onChange={(e) => setEditForm((p) => ({ ...p, adults: parseInt(e.target.value) || 1 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, adults: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
@@ -1961,7 +1977,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={0}
                     value={editForm.children}
-                    onChange={(e) => setEditForm((p) => ({ ...p, children: parseInt(e.target.value) || 0 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, children: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
@@ -1971,7 +1987,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={0}
                     value={editForm.infants}
-                    onChange={(e) => setEditForm((p) => ({ ...p, infants: parseInt(e.target.value) || 0 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, infants: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
@@ -2233,13 +2249,28 @@ function EnquiryDetailPageContent() {
 
               <div className="space-y-3.5 mt-4 text-xs">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Trip Workspace Title</label>
+                  <label className="font-bold text-slate-700 block mb-1">Trip Name</label>
                   <Input
                     value={tripTitle}
                     onChange={(e) => setTripTitle(e.target.value)}
                     className="h-9 text-xs bg-slate-50 border-slate-200 font-semibold"
                     required
                   />
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Connected Destinations</label>
+                  <DestinationMultiSelect
+                    value={convertDestinationIds}
+                    onChange={setConvertDestinationIds}
+                    destinations={destinations}
+                    placeholder="Select destinations to link with trip..."
+                  />
+                  {convertDestinationIds.length === 0 && enquiry.destination && (
+                    <p className="text-[11px] text-amber-600 font-medium mt-1">
+                      Enquiry destination ({enquiry.destination}) does not match an active master destination. Select from dropdown to link to trip.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -2274,42 +2305,6 @@ function EnquiryDetailPageContent() {
                 </Button>
               </DialogFooter>
             </form>
-          </DialogContent>
-        </Dialog>
-
-        {/* ─── ARCHIVE ENQUIRY MODAL ─── */}
-        <Dialog open={isArchiveOpen} onOpenChange={setIsArchiveOpen}>
-          <DialogContent className="bg-white border border-slate-200 rounded-2xl max-w-md p-6 shadow-xl">
-            <DialogHeader>
-              <DialogTitle className="text-slate-900 font-bold text-base flex items-center gap-2">
-                <Trash2 className="h-4 w-4 text-rose-600" />
-                <span>Archive Travel Enquiry</span>
-              </DialogTitle>
-              <DialogDescription className="text-slate-500 text-xs mt-1">
-                Are you sure you want to archive {enquiry.enquiryNumber}? This will remove it from the active pipeline.
-              </DialogDescription>
-            </DialogHeader>
-
-            <DialogFooter className="mt-6 flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsArchiveOpen(false)}
-                className="bg-white border-slate-200 text-xs h-8 cursor-pointer"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleArchiveEnquiry}
-                disabled={archiving}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-8 cursor-pointer"
-              >
-                {archiving ? "Archiving..." : "Confirm Archive"}
-              </Button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
 

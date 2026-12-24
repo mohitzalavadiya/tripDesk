@@ -130,26 +130,6 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
 
-              {/* Platform Banner & Maintenance Mode */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-6 shadow-2xs space-y-3.5 sm:space-y-4 min-w-0">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-2.5 sm:pb-3">
-                  Maintenance & System Notices
-                </h3>
-
-                <div className="space-y-3 sm:space-y-4 text-xs">
-                  <div className="space-y-1.5">
-                    <label className="font-bold text-slate-700">Global Header Banner Notice</label>
-                    <Textarea
-                      value={platformNotice}
-                      onChange={(e) => setPlatformNotice(e.target.value)}
-                      placeholder="Optional message displayed on all agency dashboard headers..."
-                      rows={3}
-                      className="text-xs resize-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
               {/* Save Button */}
               <div className="flex flex-col sm:flex-row sm:justify-end">
                 <Button

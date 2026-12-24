@@ -50,10 +50,10 @@ export function OutstandingBalancesCard({
 
   return (
     <Card className="border-border bg-card shadow-sm">
-      <CardHeader>
+      <CardHeader className="px-4 py-3 sm:px-5 sm:py-3.5 pb-2">
         <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
+          <div className="space-y-0.5">
+            <CardTitle className="text-sm sm:text-base font-semibold flex items-center gap-2">
               <Coins className="h-4 w-4 text-amber-500" />
               Outstanding Balances & Collections
             </CardTitle>
@@ -64,7 +64,7 @@ export function OutstandingBalancesCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="px-4 pb-4 sm:px-5 space-y-3">
         <div className="flex rounded-lg bg-muted p-1 w-full sm:w-80">
           <button
             type="button"

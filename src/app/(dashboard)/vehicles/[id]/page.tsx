@@ -129,23 +129,6 @@ export default function VehicleProfilePage() {
     return `${base} ${err ? "border-red-500 focus-visible:ring-red-500" : ""}`;
   };
 
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-
-  // Archive action
-  const handleArchive = async () => {
-    try {
-      setIsArchiving(true);
-      await vehicleClient.archiveVehicle(vehicleId);
-      toast.success("Vehicle archived successfully.");
-      setConfirmOpen(false);
-      router.push("/vehicles");
-    } catch (err: any) {
-      toast.error(getErrorMessage(err, "We couldn't archive the vehicle. Please try again."));
-    } finally {
-      setIsArchiving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
@@ -173,39 +156,29 @@ export default function VehicleProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Vehicle Profile" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10">
-            <div className="flex items-center gap-2.5">
-              <Link
-                href="/vehicles"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-              </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-100">
-                <Car className="h-3 w-3 text-emerald-500" />
-                Fleet Vehicle
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+        {/* Compact Vehicle Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/vehicles"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+              title="Back to Vehicles"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">
                 {vehicle.name}
               </h1>
               <span className="text-xs font-semibold text-slate-500">
                 {vehicle.type} • {vehicle.capacity} Seats
               </span>
-            </div>
-
-            {/* Micro details */}
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
               {vehicle.registrationNumber && (
-                <span className="font-mono bg-slate-100 px-2 py-0.5 rounded">
+                <span className="text-[11px] font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">
                   {vehicle.registrationNumber}
                 </span>
               )}
@@ -213,25 +186,15 @@ export default function VehicleProfilePage() {
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2.5 z-10">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               size="sm"
               disabled={isReadOnly}
               onClick={() => setIsEditVehicleOpen(true)}
-              className="bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
+              className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
-              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit Vehicle
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly || isArchiving}
-              onClick={() => setConfirmOpen(true)}
-              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Archive className="h-3.5 w-3.5 mr-1 text-rose-500" />
-              {isArchiving ? "Archiving..." : "Archive"}
+              <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit
             </Button>
           </div>
         </div>
@@ -383,17 +346,6 @@ export default function VehicleProfilePage() {
           </DialogContent>
         </Dialog>
 
-        {/* Confirmation Dialog for Archiving */}
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          title="Archive Vehicle"
-          description={`Are you sure you want to archive "${vehicle.name}"? Historical trips and assignments will be preserved.`}
-          confirmText="Archive Vehicle"
-          loading={isArchiving}
-          variant="destructive"
-          onConfirm={handleArchive}
-        />
       </div>
     </div>
   );

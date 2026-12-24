@@ -52,6 +52,10 @@ export default function NewBookingPage() {
       </div>
     );
   }
+  return <NewBookingPageInner />;
+}
+
+function NewBookingPageInner() {
 
   return (
     <React.Suspense

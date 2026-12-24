@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { syncFromBookingStatus } from "./lifecycle-sync-service";
 import { communicationService } from "@/lib/services/communication-service";
 import { customerNotificationService } from "@/lib/services/customer-notification-service";
 import { financeService } from "@/lib/services/finance-service";
@@ -628,13 +629,12 @@ export const bookingService = {
         select: BOOKING_SCALAR_SELECT,
       });
 
-      // Update Trip status to BOOKED if not already in execution
-      if (trip.status === "DRAFT" || trip.status === "PLANNING" || trip.status === "QUOTED") {
-        await tx.trip.update({
-          where: { id: data.tripId },
-          data: { status: TripStatus.BOOKED },
-        });
-      }
+      // Synchronize Trip and Enquiry lifecycle statuses
+      await syncFromBookingStatus(tx, {
+        agencyId,
+        tripId: data.tripId,
+        bookingStatus,
+      });
 
       // If booking is confirmed and has an unambiguous originating enquiry, mark enquiry CONVERTED (Won)
       if (bookingStatus === BookingStatus.CONFIRMED && originatingEnquiryId) {
@@ -791,6 +791,12 @@ export const bookingService = {
 
     if (!quotation) {
       throw new Error("Quotation not found or does not belong to this agency.");
+    }
+    if (quotation.trip?.archivedAt) {
+      throw new Error("Cannot convert a quotation whose parent trip has been archived.");
+    }
+    if (quotation.customer?.archivedAt) {
+      throw new Error("Cannot convert a quotation for an archived customer.");
     }
 
     // Eligibility: Must be explicitly ACCEPTED by customer with recorded timestamp
@@ -975,12 +981,11 @@ export const bookingService = {
         select: BOOKING_SCALAR_SELECT,
       });
 
-      // 5. Update Trip status to BOOKED
-      await tx.trip.update({
-        where: { id: quotation.tripId },
-        data: {
-          status: TripStatus.BOOKED,
-        },
+      // 5. Synchronize Trip and Enquiry lifecycle statuses
+      await syncFromBookingStatus(tx, {
+        agencyId,
+        tripId: quotation.tripId,
+        bookingStatus: b.status,
       });
 
       // Note: CRM Pass A invariant — Originating enquiry is linked via enquiryId but remains in
@@ -1364,11 +1369,19 @@ export const bookingService = {
       }
 
       // 2. Update booking record
-      await tx.booking.update({
+      const updatedBooking = await tx.booking.update({
         where: { id: bookingId },
         data: updateData,
-        select: { id: true },
+        select: { id: true, tripId: true },
       });
+
+      if (data.status) {
+        await syncFromBookingStatus(tx, {
+          agencyId,
+          tripId: updatedBooking.tripId,
+          bookingStatus: data.status,
+        });
+      }
 
       // 3. Synchronize active invoice if total amount changed or booking cancelled
       const activeInvoice = await tx.invoice.findFirst({
@@ -1523,14 +1536,20 @@ export const bookingService = {
     const cancelTime = new Date();
 
     const runCancel = async (tx: any) => {
-      await tx.booking.update({
+      const cancelledBooking = await tx.booking.update({
         where: { id: bookingId },
         data: {
           status: BookingStatus.CANCELLED,
           cancelledAt: cancelTime,
           cancellationReason: cancelReasonText,
         },
-        select: { id: true },
+        select: { id: true, tripId: true },
+      });
+
+      await syncFromBookingStatus(tx, {
+        agencyId,
+        tripId: cancelledBooking.tripId,
+        bookingStatus: BookingStatus.CANCELLED,
       });
 
       // Auto-cancel active invoice if present

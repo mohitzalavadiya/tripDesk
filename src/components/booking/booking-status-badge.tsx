@@ -70,6 +70,7 @@ export function PaymentStatusBadge({
     switch (norm) {
       case "PAID":
       case "COMPLETED":
+      case "RECEIVED":
         return "bg-emerald-50 text-emerald-700 border-emerald-200/80";
       case "PARTIALLY_PAID":
       case "PARTIALLY PAID":
@@ -92,6 +93,8 @@ export function PaymentStatusBadge({
       case "PAID":
       case "COMPLETED":
         return "Paid";
+      case "RECEIVED":
+        return "Received";
       case "PARTIALLY_PAID":
       case "PARTIALLY PAID":
         return "Partially Paid";

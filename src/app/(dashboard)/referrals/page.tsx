@@ -57,6 +57,10 @@ export default function ReferralsAndRewardsPage() {
       </div>
     );
   }
+  return <ReferralsAndRewardsPageInner />;
+}
+
+function ReferralsAndRewardsPageInner() {
 
   return <ReferralsAndRewardsContent />;
 }

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Toaster } from "sonner";
 import { AgencyLifecycleBanner } from "./agency-lifecycle-banner";
+import { PlatformAnnouncementBanner } from "./platform-announcement-banner";
 import { MobileNav } from "./mobile-nav";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -36,6 +37,7 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Centered responsive main content area */}
         <main className="flex-1 w-full max-w-[1550px] mx-auto focus-visible:outline-none min-w-0 overflow-x-hidden">
+          <PlatformAnnouncementBanner />
           {children}
         </main>
       </div>

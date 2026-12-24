@@ -75,6 +75,10 @@ export default function NewTripPage() {
       </div>
     );
   }
+  return <NewTripPageInner />;
+}
+
+function NewTripPageInner() {
 
   return (
     <React.Suspense
@@ -224,7 +228,7 @@ function NewTripForm() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+      <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
         {/* Read-Only Subscription Warning Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Trip Creation" />}
 
@@ -257,7 +261,7 @@ function NewTripForm() {
         ) : (
           <>
             {!decision.isExceeded && decision.remaining !== null && decision.remaining <= 2 && decision.remaining > 0 && (
-              <div className="max-w-4xl mx-auto p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-2xs">
+              <div className="w-full p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-2.5">
                   <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
                   <div>
@@ -278,13 +282,13 @@ function NewTripForm() {
             )}
 
             {apiError && (
-              <div className="max-w-4xl mx-auto p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+              <div className="w-full p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
                 <span>{apiError}</span>
               </div>
             )}
 
-            <div className="max-w-4xl mx-auto w-full">
+            <div className="w-full">
               <form onSubmit={formik.handleSubmit} className="space-y-6">
             {/* Main Details block */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-6">

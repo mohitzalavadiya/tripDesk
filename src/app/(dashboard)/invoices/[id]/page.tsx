@@ -322,34 +322,34 @@ export default function InvoiceDetailPage() {
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-16">
-      <div className="max-w-[1050px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
-        {/* Top Header Card */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="max-w-[1050px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
+        {/* Compact Header Card */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
             {/* Left: Nav + Title + Status Badges */}
-            <div className="flex items-start gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <Link
                 href={`/bookings/${invoice.bookingId}`}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shadow-2xs shrink-0 mt-0.5"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shadow-2xs shrink-0"
                 title="Back to Booking"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-3.5 w-3.5" />
               </Link>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-base sm:text-xl font-black text-slate-900 font-mono tracking-tight">
                     {invoice.invoiceNumber || "Draft Invoice"}
                   </h1>
                   {renderStatusBadge()}
                   {invoice.isOverdue && invoice.status !== "PAID" && invoice.status !== "CANCELLED" && (
-                    <Badge className="bg-rose-100 text-rose-800 border-rose-300 font-bold text-[10px] px-2 py-0.5">
+                    <Badge className="bg-rose-100 text-rose-800 border-rose-300 font-bold text-[10px] px-1.5 py-0.5">
                       OVERDUE
                     </Badge>
                   )}
                 </div>
 
                 {/* Secondary Context Row */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 font-medium">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 font-medium">
                   <span className="flex items-center gap-1">
                     Booking:{" "}
                     <Link
@@ -357,7 +357,7 @@ export default function InvoiceDetailPage() {
                       className="font-mono font-bold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
                     >
                       {bookingNumber}
-                      <ExternalLink className="h-3 w-3" />
+                      <ExternalLink className="h-2.5 w-2.5" />
                     </Link>
                   </span>
                   {customerName && (
@@ -377,15 +377,15 @@ export default function InvoiceDetailPage() {
             </div>
 
             {/* Right: Actions */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 md:pt-0 border-t md:border-t-0 border-slate-100 shrink-0">
               <Link href={`/bookings/${invoice.bookingId}`}>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8.5 rounded-xl shadow-2xs cursor-pointer"
+                  className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer"
                 >
                   <Layers className="h-3.5 w-3.5 mr-1 text-slate-400" />
-                  Booking Record
+                  Booking
                 </Button>
               </Link>
 
@@ -393,7 +393,7 @@ export default function InvoiceDetailPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => window.print()}
-                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8.5 rounded-xl shadow-2xs cursor-pointer"
+                className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5 mr-1 text-slate-500" />
                 Print
@@ -407,10 +407,10 @@ export default function InvoiceDetailPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8.5 rounded-xl shadow-2xs cursor-pointer"
+                  className="bg-white hover:bg-slate-50 border-slate-200 text-xs font-semibold h-8 px-2.5 rounded-lg shadow-2xs cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5 mr-1 text-slate-500" />
-                  Download PDF
+                  PDF
                 </Button>
               </a>
 
@@ -418,7 +418,7 @@ export default function InvoiceDetailPage() {
                 <Button
                   size="sm"
                   onClick={() => setShowPayModal(true)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8.5 px-3.5 rounded-xl shadow-xs gap-1.5 cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1 cursor-pointer"
                 >
                   <CreditCard className="h-3.5 w-3.5" />
                   Record Payment

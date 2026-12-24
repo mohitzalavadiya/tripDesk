@@ -1,5 +1,6 @@
 "use client";
 
+import { InvoiceSettingsCard } from "@/components/settings/invoice-settings-card";
 import { useAuth } from "@/context/auth-context";
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 
@@ -158,8 +159,8 @@ function SettingsPageContent() {
   const [autoPaymentReminders, setAutoPaymentReminders] = React.useState(true);
   const [autoTravelReminders, setAutoTravelReminders] = React.useState(true);
   const [autoFeedbackRequests, setAutoFeedbackRequests] = React.useState(true);
-  const [paymentReminderDays, setPaymentReminderDays] = React.useState(3);
-  const [travelReminderDays, setTravelReminderDays] = React.useState(3);
+  const [paymentReminderDays, setPaymentReminderDays] = React.useState<number | string>(3);
+  const [travelReminderDays, setTravelReminderDays] = React.useState<number | string>(3);
 
   // Recent logs
   const [recentLogs, setRecentLogs] = React.useState<CommunicationLogItem[]>([]);
@@ -673,7 +674,7 @@ function SettingsPageContent() {
                               min={1}
                               max={30}
                               value={paymentReminderDays}
-                              onChange={(e) => setPaymentReminderDays(parseInt(e.target.value, 10) || 1)}
+                              onChange={(e) => setPaymentReminderDays(e.target.value)}
                               className="w-14 sm:w-16 h-7 text-xs bg-white inline-block text-center font-bold"
                             />
                             <span>days before milestone due date.</span>
@@ -705,7 +706,7 @@ function SettingsPageContent() {
                               min={1}
                               max={30}
                               value={travelReminderDays}
-                              onChange={(e) => setTravelReminderDays(parseInt(e.target.value, 10) || 1)}
+                              onChange={(e) => setTravelReminderDays(e.target.value)}
                               className="w-14 sm:w-16 h-7 text-xs bg-white inline-block text-center font-bold"
                             />
                             <span>days before tour start date.</span>
@@ -856,6 +857,7 @@ function SettingsPageContent() {
               <p className="text-xs font-semibold text-slate-500">Loading agency tax profile & catalog presets...</p>
             </div>
           ) : (
+            <>
             <form onSubmit={handleSaveTaxProfile} className="space-y-6">
               {/* Informational Scope Callout */}
               <div className="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-3.5 sm:p-5 flex items-start gap-3 sm:gap-3.5">
@@ -1151,6 +1153,10 @@ function SettingsPageContent() {
                 </div>
               )}
             </form>
+            <div className="mt-6">
+              <InvoiceSettingsCard isOwner={isAgencyOwner} isReadOnly={isCentralReadOnly} />
+            </div>
+          </>
           )
         ) : activeTab === "branding" ? (
           /* ─── AGENCY BRANDING & LOGO TAB ─── */

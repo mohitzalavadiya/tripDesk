@@ -168,6 +168,10 @@ export default function BookingDetailPage() {
       </div>
     );
   }
+  return <BookingDetailPageInner />;
+}
+
+function BookingDetailPageInner() {
 
   return <BookingDetailPageContent />;
 }
@@ -321,7 +325,7 @@ function BookingDetailPageContent() {
 
     try {
       await bookingClient.updateBooking(bookingId, { status: newStatus });
-      toast.success(`Booking status updated to ${newStatus}.`);
+      toast.success(`Booking status updated to ${formatEnumLabel(newStatus)}.`);
       await fetchBooking(true);
     } catch (err: any) {
       toast.error(err?.message || "Failed to update booking status.");
@@ -391,34 +395,6 @@ function BookingDetailPageContent() {
     } finally {
       setSavingPayment(false);
     }
-  };
-
-  // Archive / Delete Payment
-  const handleDeletePayment = (paymentId: string, paymentNumber: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive payment record?",
-      description: `Archive payment ${paymentNumber}? This will recalculate the booking balance.`,
-      confirmText: "Archive Payment",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await paymentClient.deletePayment(paymentId);
-          toast.success(`Payment ${paymentNumber} archived.`);
-          setConfirmAction(null);
-          await fetchBooking(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the payment record. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
   };
 
   // Generate Booking Documents
@@ -544,8 +520,8 @@ function BookingDetailPageContent() {
   const tripActivities = booking.trip?.tripActivities || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-16">
-      <div className="max-w-[1550px] mx-auto px-2.5 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-4 sm:space-y-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/50 pb-12">
+      <div className="max-w-[1550px] mx-auto px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 space-y-3">
         {isReadOnly && <ReadOnlyBanner moduleName="Booking Workspace" />}
 
         {booking.status === BookingStatus.DRAFT && (
@@ -570,143 +546,106 @@ function BookingDetailPageContent() {
           </div>
         )}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 bg-white border border-slate-200/80 rounded-2xl p-3.5 sm:p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        {/* Top Compact Workspace Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <Link
                 href="/bookings"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors shrink-0 mt-0.5 sm:mt-0"
+                title="Back to Bookings"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
               </Link>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-100 shrink-0 whitespace-nowrap">
-                <CalendarCheck className="h-3 w-3 text-emerald-500" />
-                Booking Record
-              </span>
-              <span className="text-slate-300 hidden min-[380px]:inline">•</span>
-              <BookingStatusBadge status={booking.status} />
-              <PaymentStatusBadge status={booking.paymentStatus} />
-              {readiness && (
-                <Badge
-                  className={`text-[10px] font-bold shrink-0 whitespace-nowrap ${
-                    isReady
-                      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                      : readinessScore >= 50
-                      ? "bg-amber-100 text-amber-800 border-amber-200"
-                      : "bg-rose-100 text-rose-800 border-rose-200"
-                  }`}
-                >
-                  <ShieldCheck className="h-3 w-3 mr-1" />
-                  Readiness: {readinessScore}%
-                </Badge>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900">
-                {booking.bookingNumber}
-              </h1>
-              <span className="text-xs font-semibold text-slate-500">
-                {booking.trip?.title} ({booking.customer?.name})
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span>Travel: <strong>{formatDateDisplay(booking.travelStartDate || booking.trip?.startDate)} → {formatDateDisplay(booking.travelEndDate || booking.trip?.endDate)}</strong></span>
-              </span>
-              <span className="text-slate-300 hidden min-[380px]:inline">•</span>
-              <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span>Booked on: {formatDateDisplay(booking.bookingDate)}</span>
-              </span>
-              {booking.enquiry && (
-                <>
-                  <span className="text-slate-300 hidden min-[380px]:inline">•</span>
-                  {canViewEnquiryDetail ? (
-                    <Link
-                      href={`/enquiries/${booking.enquiry.id}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold transition-colors"
-                      title={booking.enquiry.title || "Open linked enquiry"}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">
+                    {booking.bookingNumber}
+                  </h1>
+                  <span className="text-xs font-semibold text-slate-500 truncate">
+                    {booking.trip?.title} ({booking.customer?.name})
+                  </span>
+                  <BookingStatusBadge status={booking.status} />
+                  <PaymentStatusBadge status={booking.paymentStatus} />
+                  {readiness && (
+                    <Badge
+                      className={`text-[10px] font-bold shrink-0 whitespace-nowrap ${
+                        isReady
+                          ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                          : readinessScore >= 50
+                          ? "bg-amber-100 text-amber-800 border-amber-200"
+                          : "bg-rose-100 text-rose-800 border-rose-200"
+                      }`}
                     >
-                      <FileText className="h-3 w-3 shrink-0" />
-                      <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
-                    </Link>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
-                      <FileText className="h-3 w-3 shrink-0" />
-                      <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
-                    </span>
+                      <ShieldCheck className="h-3 w-3 mr-1" />
+                      {readinessScore}%
+                    </Badge>
                   )}
-                </>
-              )}
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 z-10 w-full lg:w-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push(`/operations/${booking.tripId}`)}
-              className="w-full sm:w-auto justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer"
-            >
-              <Compass className="h-3.5 w-3.5 mr-1 text-indigo-600 shrink-0" />
-              Operations Workspace
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push(`/trips/${booking.tripId}`)}
-              className="w-full sm:w-auto justify-center bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer"
-            >
-              <Layers className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" />
-              Trip Overview
-            </Button>
-
-            {booking.quotationId && (
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push(`/trips/${booking.tripId}/quotation/preview`)}
-                className="w-full sm:w-auto justify-center bg-white hover:bg-slate-50 border-slate-200 h-9 font-semibold text-xs rounded-xl shadow-2xs cursor-pointer"
+                onClick={() => router.push(`/operations/${booking.tripId}`)}
+                className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer"
               >
-                <FileText className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" />
-                Proposal View
+                <Compass className="h-3.5 w-3.5 mr-1 text-indigo-600 shrink-0" />
+                Operations
               </Button>
-            )}
 
-            {(canRecordPayment || canViewInvoices) && (
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
-                {canRecordPayment && (
-                  <Button
-                    onClick={handleOpenAddPayment}
-                    disabled={isReadOnly}
-                    className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <CreditCard className="h-4 w-4 shrink-0" />
-                    Add Payment
-                  </Button>
-                )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push(`/trips/${booking.tripId}`)}
+                className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" />
+                Trip
+              </Button>
 
-                {/* Booking & Invoice Actions Dropdown */}
-                {canViewInvoices && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto justify-center bg-white hover:bg-slate-50 border-slate-200 h-9 px-3 font-semibold text-xs rounded-xl shadow-2xs gap-1 cursor-pointer"
-                        >
-                          Actions
-                          <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                        </Button>
-                      }
-                    />
+              {booking.quotationId && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push(`/trips/${booking.tripId}/quotation/preview`)}
+                  className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer"
+                >
+                  <FileText className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" />
+                  Proposal
+                </Button>
+              )}
+
+              {canRecordPayment && (
+                <Button
+                  size="sm"
+                  onClick={handleOpenAddPayment}
+                  disabled={isReadOnly}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                  Add Payment
+                </Button>
+              )}
+
+              {/* Booking & Invoice Actions Dropdown */}
+              {canViewInvoices && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs gap-1 cursor-pointer"
+                      >
+                        Actions
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      </Button>
+                    }
+                  />
                   <DropdownMenuContent align="end" className="bg-white border border-slate-200 shadow-md rounded-xl p-1 w-52">
                     <DropdownMenuGroup>
                       <DropdownMenuLabel className="text-[10px] font-bold uppercase text-slate-400 px-2 py-1">
@@ -791,8 +730,39 @@ function BookingDetailPageContent() {
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+            <span className="flex items-center gap-1">
+              <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+              <span>Travel: <strong>{formatDateDisplay(booking.travelStartDate || booking.trip?.startDate)} → {formatDateDisplay(booking.travelEndDate || booking.trip?.endDate)}</strong></span>
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1">
+              <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+              <span>Booked: {formatDateDisplay(booking.bookingDate)}</span>
+            </span>
+            {booking.enquiry && (
+              <>
+                <span className="text-slate-300">•</span>
+                {canViewEnquiryDetail ? (
+                  <Link
+                    href={`/enquiries/${booking.enquiry.id}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold transition-colors"
+                    title={booking.enquiry.title || "Open linked enquiry"}
+                  >
+                    <FileText className="h-2.5 w-2.5 shrink-0" />
+                    <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+                    <FileText className="h-2.5 w-2.5 shrink-0" />
+                    <span>Enquiry: {booking.enquiry.enquiryNumber}</span>
+                  </span>
                 )}
-              </div>
+              </>
             )}
           </div>
         </div>
@@ -1705,18 +1675,7 @@ function BookingDetailPageContent() {
                             {formatCurrency(Number(p.amount))}
                           </TableCell>
                           <TableCell className="py-3 px-4 text-right">
-                            {canDeletePayment ? (
-                              <button
-                                onClick={() => handleDeletePayment(p.id, p.paymentNumber)}
-                                disabled={isReadOnly}
-                                title="Archive Payment"
-                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            ) : (
-                              <span className="text-[10px] text-slate-300">—</span>
-                            )}
+                            <span className="text-[10px] text-slate-300">—</span>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1736,7 +1695,7 @@ function BookingDetailPageContent() {
               {events.length === 0 ? (
                 <p className="text-xs text-slate-400 italic">No operational events recorded yet.</p>
               ) : (
-                <div className="overflow-x-auto -mx-2 px-2">
+                <div className="max-h-[420px] overflow-y-auto overflow-x-auto -mx-2 px-2 overscroll-contain">
                   <div className="space-y-4 pt-1 min-w-[360px]">
                     {events.map((e, idx) => (
                       <div key={e.id} className="flex gap-3 text-xs">

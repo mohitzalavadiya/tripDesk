@@ -132,7 +132,7 @@ export const generateTripQuotationSchema = z.object({
   privacyPolicy: z.string().trim().optional(),
   validUntil: z.coerce.date().optional(),
   autoPopulateInclusions: z.boolean().default(true).optional(),
-  generatePaymentSchedule: z.boolean().default(true).optional(),
+  generatePaymentSchedule: z.boolean().default(false).optional(),
 });
 
 export type GenerateTripQuotationInput = z.infer<typeof generateTripQuotationSchema>;

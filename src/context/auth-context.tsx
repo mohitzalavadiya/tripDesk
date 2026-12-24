@@ -1,5 +1,6 @@
 "use client";
 
+import { invalidateApiCache, setApiCacheScope } from "@/lib/api-client/request-cache";
 import { createClient } from "@/lib/supabase/client";
 import {
   evaluateStaffPermission,
@@ -133,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sessionRequestIdRef = React.useRef<number>(0);
   const inFlightFetchRef = React.useRef<Promise<void> | null>(null);
   const failedSyncPathRef = React.useRef<string | null>(null);
+  const loadedUserIdRef = React.useRef<string | null>(null);
   const pathnameRef = React.useRef<string | null>(pathname);
   pathnameRef.current = pathname;
   const prevPathnameRef = React.useRef<string | null>(pathname);
@@ -162,6 +164,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const role = u.role as PlatformRole;
 
             failedSyncPathRef.current = null;
+            loadedUserIdRef.current = u.id || null;
+            setApiCacheScope(`${u.id}:${u.agencyId || "none"}`);
             setCurrentUser({
               id: u.id,
               name: u.name || "Your Travel Desk User",
@@ -200,6 +204,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (curPath && !isPublicAuthPath(curPath)) {
             failedSyncPathRef.current = curPath;
           }
+          loadedUserIdRef.current = null;
+          setApiCacheScope(null);
           setCurrentUser(defaultUser);
           setCurrentAgency(defaultAgency);
           setAgencies([]);
@@ -231,8 +237,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const supabase = createClient();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
+        loadedUserIdRef.current = null;
+        setApiCacheScope(null);
+        invalidateApiCache();
         sessionRequestIdRef.current += 1;
         inFlightFetchRef.current = null;
         failedSyncPathRef.current = null;
@@ -243,6 +252,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStaffPermissions(null);
         setIsLoading(false);
       } else if (event === "SIGNED_IN") {
+        const sessionUserId = session?.user?.id || null;
+        if (loadedUserIdRef.current && sessionUserId && loadedUserIdRef.current === sessionUserId) {
+          return;
+        }
         failedSyncPathRef.current = null;
         setIsLoading(true);
         fetchSession();

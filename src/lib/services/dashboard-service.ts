@@ -14,6 +14,7 @@ import {
   IssueStatus,
   NotificationChannel,
   NotificationDeliveryStatus,
+  OperationStatus,
   PaymentStatus,
   QuotationStatus,
   SupplierPayableStatus,
@@ -525,10 +526,16 @@ export const dashboardService = {
       prisma.tripOperation.findMany({
         where: {
           agencyId,
+          status: { notIn: [OperationStatus.COMPLETED, OperationStatus.CANCELLED] },
           trip: {
+            archivedAt: null,
             startDate: { gte: now },
             status: { not: TripStatus.CANCELLED },
           },
+          OR: [
+            { bookingId: null },
+            { booking: { archivedAt: null, status: { not: BookingStatus.CANCELLED } } },
+          ],
         },
         select: {
           id: true,

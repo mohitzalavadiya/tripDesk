@@ -21,6 +21,7 @@ TableRow,
 } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/costing-engine";
 import { UnifiedTransactionItem } from "@/lib/services/finance-service";
+import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { TransactionType } from "@/lib/validation/finance-schema";
 import {
 ArrowDownLeft,
@@ -55,6 +56,7 @@ const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   CUSTOMER_PAYMENT: "Customer Payments",
   CUSTOMER_REFUND: "Refunds",
   SUPPLIER_PAYMENT: "Supplier Disbursements",
+  SUPPLIER_REFUND_RECEIVED: "Supplier Refunds Received",
   EXPENSE: "Operational Expenses",
 };
 
@@ -88,6 +90,12 @@ export function FinanceTransactionTable({
             <ArrowUpRight className="h-3 w-3" /> Supplier Disbursement
           </Badge>
         );
+      case "SUPPLIER_REFUND_RECEIVED":
+        return (
+          <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1">
+            <ArrowDownLeft className="h-3 w-3" /> Supplier Refund Received
+          </Badge>
+        );
       case "EXPENSE":
         return (
           <Badge className="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 text-[10px] gap-1">
@@ -101,9 +109,9 @@ export function FinanceTransactionTable({
 
   return (
     <Card className="border-border bg-card shadow-sm">
-      <CardHeader className="p-3.5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="space-y-1">
+      <CardHeader className="px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+          <div className="space-y-0.5">
             <CardTitle className="text-sm sm:text-base font-semibold flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary shrink-0" />
               <span>Unified Transaction Ledger</span>
@@ -149,6 +157,7 @@ export function FinanceTransactionTable({
                 <SelectItem value="CUSTOMER_PAYMENT">Customer Payments</SelectItem>
                 <SelectItem value="CUSTOMER_REFUND">Refunds</SelectItem>
                 <SelectItem value="SUPPLIER_PAYMENT">Supplier Disbursements</SelectItem>
+                <SelectItem value="SUPPLIER_REFUND_RECEIVED">Supplier Refunds Received</SelectItem>
                 <SelectItem value="EXPENSE">Operational Expenses</SelectItem>
               </SelectContent>
             </Select>
@@ -188,7 +197,8 @@ export function FinanceTransactionTable({
                 </TableRow>
               ) : (
                 transactions.map((txn) => {
-                  const isIncoming = txn.type === "CUSTOMER_PAYMENT";
+                  const isIncoming =
+                    txn.type === "CUSTOMER_PAYMENT" || txn.type === "SUPPLIER_REFUND_RECEIVED";
                   return (
                     <TableRow key={txn.id} className="hover:bg-muted/30">
                       <TableCell className="font-mono text-xs font-medium">
@@ -223,7 +233,7 @@ export function FinanceTransactionTable({
                       </TableCell>
                       <TableCell>
                         <div className="text-xs font-medium">
-                          {txn.paymentMethod || "Direct"}
+                          {txn.paymentMethod ? formatEnumLabel(txn.paymentMethod) : "Direct"}
                         </div>
                         {txn.referenceNumber && (
                           <div className="text-[10px] font-mono text-muted-foreground truncate max-w-[120px]">

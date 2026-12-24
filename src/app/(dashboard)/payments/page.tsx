@@ -74,13 +74,14 @@ const METHOD_FILTER_LABELS: Record<string, string> = {
   [PaymentMethod.CARD]: "Card",
   [PaymentMethod.CHEQUE]: "Cheque",
   [PaymentMethod.OTHER]: "Other",
+  CASH_BANK: "Cash / Bank",
 };
 
-export type PaymentDirectionType = "ALL" | "CUSTOMER" | "SUPPLIER";
+export type PaymentDirectionType = "ALL" | "CUSTOMER" | "SUPPLIER" | "SUPPLIER_REFUND";
 
 export interface UnifiedPaymentItem {
   id: string;
-  type: "CUSTOMER" | "SUPPLIER";
+  type: "CUSTOMER" | "SUPPLIER" | "SUPPLIER_REFUND";
   paymentNumber: string;
   referenceNumber?: string | null;
   paymentDate: string | Date;
@@ -130,6 +131,7 @@ function PaymentsPageContent() {
   // Data states
   const [customerPayments, setCustomerPayments] = React.useState<PaymentWithRelations[]>([]);
   const [supplierPayments, setSupplierPayments] = React.useState<any[]>([]);
+  const [supplierRefunds, setSupplierRefunds] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
@@ -182,14 +184,28 @@ function PaymentsPageContent() {
             search: debouncedSearch || undefined,
           })
         : Promise.resolve({ success: true, data: [] });
+      const suppRefundPromise = canViewSupplierDisbursements
+        ? financeClient.getTransactions({
+            type: "SUPPLIER_REFUND_RECEIVED",
+            limit: 100,
+            search: debouncedSearch || undefined,
+          })
+        : Promise.resolve({ success: true, data: [] });
 
-      const [custRes, suppRes] = await Promise.all([custPromise, suppPromise]);
+      const [custRes, suppRes, suppRefundRes] = await Promise.all([
+        custPromise,
+        suppPromise,
+        suppRefundPromise,
+      ]);
 
       if (custRes.success && custRes.data) {
         setCustomerPayments(custRes.data);
       }
       if (suppRes.success && suppRes.data) {
         setSupplierPayments(suppRes.data);
+      }
+      if (suppRefundRes.success && suppRefundRes.data) {
+        setSupplierRefunds(suppRefundRes.data);
       }
     } catch (err: any) {
       if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
@@ -255,13 +271,34 @@ function PaymentsPageContent() {
       });
     }
 
+    // 3. Supplier Refunds Received (Incoming Cash/Bank Refunds from Cancellations)
+    for (const r of supplierRefunds) {
+      list.push({
+        id: r.id,
+        type: "SUPPLIER_REFUND",
+        paymentNumber: r.transactionNumber,
+        referenceNumber: r.referenceNumber,
+        paymentDate: r.date,
+        amount: Number(r.amount),
+        currency: r.currency || "INR",
+        paymentMethod: r.paymentMethod || "CASH_BANK",
+        status: r.status || "RECEIVED",
+        partyName: r.partyName || "Supplier",
+        partySubtext: "Supplier Refund Received",
+        contextNumber: r.bookingNumber || "Cancellation Refund",
+        contextTitle: r.tripTitle || r.description || "Service Cancellation",
+        bookingId: r.bookingId || null,
+        tripId: r.tripId || null,
+      });
+    }
+
     // Sort descending by payment date
     return list.sort((a, b) => {
       const timeA = new Date(a.paymentDate).getTime();
       const timeB = new Date(b.paymentDate).getTime();
       return timeB - timeA;
     });
-  }, [customerPayments, supplierPayments]);
+  }, [customerPayments, supplierPayments, supplierRefunds]);
 
   // Apply in-memory direction, method, and status filters
   const filteredItems = React.useMemo(() => {
@@ -288,6 +325,7 @@ function PaymentsPageContent() {
     let totalDisbursed = 0;
     let customerCount = 0;
     let supplierCount = 0;
+    let supplierRefundCount = 0;
 
     for (const item of unifiedItems) {
       if (item.type === "CUSTOMER") {
@@ -297,6 +335,8 @@ function PaymentsPageContent() {
           const net = Math.max(0, item.amount - (item.refundedAmount || 0));
           totalReceived += net;
         }
+      } else if (item.type === "SUPPLIER_REFUND") {
+        supplierRefundCount++;
       } else {
         supplierCount++;
         // Disbursements: strictly count only completed/paid disbursements
@@ -312,6 +352,7 @@ function PaymentsPageContent() {
       netCashFlow: totalReceived - totalDisbursed,
       customerCount,
       supplierCount,
+      supplierRefundCount,
       totalCount: unifiedItems.length,
     };
   }, [unifiedItems]);
@@ -403,7 +444,6 @@ function PaymentsPageContent() {
     }
   };
 
-  // Archive Customer Payment
   const [confirmAction, setConfirmAction] = React.useState<{
     title: string;
     description: string;
@@ -412,33 +452,6 @@ function PaymentsPageContent() {
     action: () => Promise<void>;
   } | null>(null);
   const [actionLoading, setActionLoading] = React.useState(false);
-
-  const handleDeleteCustomerPayment = (id: string, num: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Modifications are restricted.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive payment transaction?",
-      description: `Archive payment transaction ${num}? This will recalculate the corresponding booking balance.`,
-      confirmText: "Archive Payment",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await paymentClient.deletePayment(id);
-          toast.success(`Payment ${num} archived successfully.`);
-          setConfirmAction(null);
-          await fetchAllPayments(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the payment. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
 
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "TBD";
@@ -451,109 +464,104 @@ function PaymentsPageContent() {
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
         {/* Read-Only Banner */}
         {isReadOnly && <ReadOnlyBanner moduleName="Payments & Accounts Ledger" />}
 
-        {/* Top Hero Command Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs relative overflow-hidden">
-          <div className="space-y-3 z-10">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
-                <CreditCard className="h-3 w-3 text-indigo-500 shrink-0" />
-                Unified Payments Ledger
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-semibold text-slate-500">
-                {summaryMetrics.totalCount} total transactions
-              </span>
+        {/* Compact Header */}
+        <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-xs relative overflow-hidden space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 z-10">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
+                  <CreditCard className="h-3 w-3 text-indigo-500 shrink-0" />
+                  Payments Ledger
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs font-semibold text-slate-500">
+                  {summaryMetrics.totalCount} transactions
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900">
+                  Payments & Disbursements
+                </h1>
+                <p className="text-xs font-medium text-slate-500 hidden md:inline">
+                  Customer collections and vendor disbursements in one ledger
+                </p>
+              </div>
             </div>
 
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                Payments & Disbursements
-              </h1>
-              <p className="text-xs font-medium text-slate-500 mt-1">
-                Unified financial ledger tracking customer collections (received) and vendor disbursements (paid) in one place.
-              </p>
+            {/* Right Action Controls */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 z-10 shrink-0">
+              {canRecordReceipt && (
+                <Button
+                  size="sm"
+                  onClick={handleOpenAddCustomer}
+                  disabled={isReadOnly}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1 cursor-pointer transition-all disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Log Customer Payment
+                </Button>
+              )}
+              {canRecordSupplierDisbursement && (
+                <Button
+                  size="sm"
+                  onClick={() => setIsDisbursementOpen(true)}
+                  disabled={isReadOnly}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-xs gap-1 cursor-pointer transition-all disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Record Supplier Payment
+                </Button>
+              )}
             </div>
+          </div>
 
-            {/* Quick KPI Cards Strip */}
-            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-1">
-              <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl px-3 sm:px-3.5 py-2 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 truncate">
-                    Total Received (Inflow)
-                  </span>
-                  <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600 shrink-0 ml-1" />
-                </div>
-                <p className="text-base sm:text-lg font-extrabold text-emerald-950 mt-0.5 truncate" title={formatCurrency(summaryMetrics.totalReceived)}>
+          {/* Quick KPI Cards Strip */}
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg px-3 py-1.5 min-w-0 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block truncate">
+                  Received ({summaryMetrics.customerCount})
+                </span>
+                <p className="text-sm sm:text-base font-extrabold text-emerald-950 truncate" title={formatCurrency(summaryMetrics.totalReceived)}>
                   {formatCurrency(summaryMetrics.totalReceived)}
                 </p>
-                <span className="text-[10px] font-medium text-emerald-800 truncate block">
-                  {summaryMetrics.customerCount} customer receipts
-                </span>
               </div>
+              <ArrowDownLeft className="h-4 w-4 text-emerald-600 shrink-0" />
+            </div>
 
-              <div className="bg-purple-50/50 border border-purple-100 rounded-xl px-3 sm:px-3.5 py-2 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-800 truncate">
-                    Total Disbursed (Outflow)
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-purple-600 shrink-0 ml-1" />
-                </div>
-                <p className="text-base sm:text-lg font-extrabold text-purple-950 mt-0.5 truncate" title={formatCurrency(summaryMetrics.totalDisbursed)}>
+            <div className="bg-purple-50/50 border border-purple-100 rounded-lg px-3 py-1.5 min-w-0 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-800 block truncate">
+                  Disbursed ({summaryMetrics.supplierCount})
+                </span>
+                <p className="text-sm sm:text-base font-extrabold text-purple-950 truncate" title={formatCurrency(summaryMetrics.totalDisbursed)}>
                   {formatCurrency(summaryMetrics.totalDisbursed)}
                 </p>
-                <span className="text-[10px] font-medium text-purple-800 truncate block">
-                  {summaryMetrics.supplierCount} supplier disbursements
-                </span>
               </div>
+              <ArrowUpRight className="h-4 w-4 text-purple-600 shrink-0" />
+            </div>
 
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 sm:px-3.5 py-2 min-w-0 col-span-1 min-[380px]:col-span-2 sm:col-span-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 truncate">
-                    Net Cash Balance
-                  </span>
-                  <ArrowUpDown className="h-3.5 w-3.5 text-slate-500 shrink-0 ml-1" />
-                </div>
+            <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 min-w-0 col-span-1 min-[380px]:col-span-2 sm:col-span-1 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block truncate">
+                  Net Cash Balance
+                </span>
                 <p
-                  className={`text-base sm:text-lg font-extrabold mt-0.5 truncate ${
+                  className={`text-sm sm:text-base font-extrabold truncate ${
                     summaryMetrics.netCashFlow >= 0 ? "text-slate-900" : "text-rose-600"
                   }`}
                   title={formatCurrency(summaryMetrics.netCashFlow)}
                 >
                   {formatCurrency(summaryMetrics.netCashFlow)}
                 </p>
-                <span className="text-[10px] font-medium text-slate-500 truncate block">
-                  Collections minus disbursements
-                </span>
               </div>
+              <ArrowUpDown className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
-          </div>
-
-          {/* Right Action Controls */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 z-10 self-stretch sm:self-start lg:self-center w-full lg:w-auto">
-            {canRecordReceipt && (
-              <Button
-                onClick={handleOpenAddCustomer}
-                disabled={isReadOnly}
-                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-                Log Customer Payment
-              </Button>
-            )}
-            {canRecordSupplierDisbursement && (
-              <Button
-                onClick={() => setIsDisbursementOpen(true)}
-                disabled={isReadOnly}
-                className="w-full sm:w-auto justify-center bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs h-9.5 px-4 rounded-xl shadow-xs gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-                Record Supplier Payment
-              </Button>
-            )}
           </div>
         </div>
 
@@ -629,6 +637,21 @@ function PaymentsPageContent() {
                     <ArrowUpRight className="h-3 w-3 shrink-0" />
                     Supplier ({summaryMetrics.supplierCount})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectionFilter("SUPPLIER_REFUND");
+                      setPage(1);
+                    }}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold text-xs shrink-0 whitespace-nowrap transition-all cursor-pointer flex items-center justify-center gap-1 flex-1 sm:flex-none ${
+                      directionFilter === "SUPPLIER_REFUND"
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "text-emerald-700 hover:text-emerald-900"
+                    }`}
+                  >
+                    <ArrowDownLeft className="h-3 w-3 shrink-0" />
+                    Supplier Refunds ({summaryMetrics.supplierRefundCount})
+                  </button>
                 </div>
 
                 {/* Method & Status Filters */}
@@ -675,6 +698,7 @@ function PaymentsPageContent() {
                     <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
                       <SelectItem value="all">All Statuses</SelectItem>
                       <SelectItem value="COMPLETED">Completed</SelectItem>
+                      <SelectItem value="RECEIVED">Received</SelectItem>
                       <SelectItem value="PENDING">Pending</SelectItem>
                       <SelectItem value="REFUNDED">Refunded</SelectItem>
                       <SelectItem value="FAILED">Failed</SelectItem>
@@ -792,6 +816,11 @@ function PaymentsPageContent() {
                                 <ArrowDownLeft className="h-3 w-3 text-emerald-600" />
                                 Customer (IN)
                               </Badge>
+                            ) : item.type === "SUPPLIER_REFUND" ? (
+                              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[10px] gap-1 shrink-0 select-none">
+                                <ArrowDownLeft className="h-3 w-3 text-emerald-600" />
+                                Supplier Refund (IN)
+                              </Badge>
                             ) : (
                               <Badge className="bg-purple-50 text-purple-700 border-purple-200 font-bold text-[10px] gap-1 shrink-0 select-none">
                                 <ArrowUpRight className="h-3 w-3 text-purple-600" />
@@ -847,10 +876,12 @@ function PaymentsPageContent() {
                           <TableCell className="py-3.5 px-4 text-right">
                             <span
                               className={`font-extrabold text-sm ${
-                                isCustomer ? "text-emerald-700" : "text-purple-700"
+                                isCustomer || item.type === "SUPPLIER_REFUND"
+                                  ? "text-emerald-700"
+                                  : "text-purple-700"
                               }`}
                             >
-                              {isCustomer ? "+" : "-"} {formatCurrency(item.amount)}
+                              {isCustomer || item.type === "SUPPLIER_REFUND" ? "+" : "-"} {formatCurrency(item.amount)}
                             </span>
                           </TableCell>
 
@@ -859,18 +890,7 @@ function PaymentsPageContent() {
                             className="py-3.5 px-4 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {isCustomer ? (
-                              <button
-                                onClick={() => handleDeleteCustomerPayment(item.id, item.paymentNumber)}
-                                disabled={isReadOnly}
-                                title="Archive Payment"
-                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md cursor-pointer disabled:opacity-50 transition-colors"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            ) : (
-                              <span className="text-slate-300 text-xs">—</span>
-                            )}
+                            <span className="text-slate-300 text-xs">—</span>
                           </TableCell>
                         </TableRow>
                       );
@@ -899,6 +919,10 @@ function PaymentsPageContent() {
                               <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[9px] px-1.5 py-0">
                                 IN
                               </Badge>
+                            ) : item.type === "SUPPLIER_REFUND" ? (
+                              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-bold text-[9px] px-1.5 py-0">
+                                REFUND IN
+                              </Badge>
                             ) : (
                               <Badge className="bg-purple-50 text-purple-700 border-purple-200 font-bold text-[9px] px-1.5 py-0">
                                 OUT
@@ -915,8 +939,14 @@ function PaymentsPageContent() {
                       </div>
 
                       <div className="flex items-center justify-between text-xs font-bold pt-1 border-t border-slate-100">
-                        <span className={isCustomer ? "text-emerald-700" : "text-purple-700"}>
-                          {isCustomer ? "+" : "-"} {formatCurrency(item.amount)}
+                        <span
+                          className={
+                            isCustomer || item.type === "SUPPLIER_REFUND"
+                              ? "text-emerald-700"
+                              : "text-purple-700"
+                          }
+                        >
+                          {isCustomer || item.type === "SUPPLIER_REFUND" ? "+" : "-"} {formatCurrency(item.amount)}
                         </span>
                         <span className="text-[11px] font-normal text-slate-500">
                           {formatDateDisplay(item.paymentDate)} • {METHOD_FILTER_LABELS[item.paymentMethod] ?? item.paymentMethod}
