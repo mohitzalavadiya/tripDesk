@@ -129,23 +129,6 @@ export default function VehicleProfilePage() {
     return `${base} ${err ? "border-red-500 focus-visible:ring-red-500" : ""}`;
   };
 
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-
-  // Archive action
-  const handleArchive = async () => {
-    try {
-      setIsArchiving(true);
-      await vehicleClient.archiveVehicle(vehicleId);
-      toast.success("Vehicle archived successfully.");
-      setConfirmOpen(false);
-      router.push("/vehicles");
-    } catch (err: any) {
-      toast.error(getErrorMessage(err, "We couldn't archive the vehicle. Please try again."));
-    } finally {
-      setIsArchiving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
@@ -212,16 +195,6 @@ export default function VehicleProfilePage() {
               className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
               <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly || isArchiving}
-              onClick={() => setConfirmOpen(true)}
-              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Archive className="h-3.5 w-3.5 mr-1 text-rose-500" />
-              {isArchiving ? "Archiving..." : "Archive"}
             </Button>
           </div>
         </div>
@@ -373,17 +346,6 @@ export default function VehicleProfilePage() {
           </DialogContent>
         </Dialog>
 
-        {/* Confirmation Dialog for Archiving */}
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          title="Archive Vehicle"
-          description={`Are you sure you want to archive "${vehicle.name}"? Historical trips and assignments will be preserved.`}
-          confirmText="Archive Vehicle"
-          loading={isArchiving}
-          variant="destructive"
-          onConfirm={handleArchive}
-        />
       </div>
     </div>
   );

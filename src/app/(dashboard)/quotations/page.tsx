@@ -251,36 +251,6 @@ function QuotationsPageContent() {
 
   const isFilterActive = search.trim() !== "" || statusFilter !== "all";
 
-  // Soft Archive Quotation
-  const handleDelete = (id: string, number: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Modifications are restricted to read-only mode.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive quotation?",
-      description: `Archive quotation ${number}? Historical costing snapshots and client proposals will remain safe.`,
-      confirmText: "Archive Quotation",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          setDeletingId(id);
-          await quotationClient.deleteQuotation(id);
-          toast.success(`Quotation ${number} archived successfully.`);
-          setConfirmAction(null);
-          await fetchQuotations(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the quotation. Please try again."));
-        } finally {
-          setActionLoading(false);
-          setDeletingId(null);
-        }
-      },
-    });
-  };
-
   const handleOpenShare = (q: QuotationWithRelations) => {
     setShareQuote(q);
     setIsShareModalOpen(true);
@@ -548,16 +518,6 @@ function QuotationsPageContent() {
                                     >
                                       <ExternalLink className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                       Open Public Link
-                                    </DropdownMenuItem>
-                                  )}
-                                  {canDeleteQuotation && (
-                                    <DropdownMenuItem
-                                      onClick={() => handleDelete(q.id, q.quotationNumber)}
-                                      disabled={isReadOnly || deletingId === q.id}
-                                      className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                    >
-                                      <Trash2 className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                      {deletingId === q.id ? "Archiving..." : "Archive Quotation"}
                                     </DropdownMenuItem>
                                   )}
                                 </DropdownMenuGroup>

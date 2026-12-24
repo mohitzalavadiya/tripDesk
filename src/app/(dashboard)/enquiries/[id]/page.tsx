@@ -182,10 +182,6 @@ function EnquiryDetailPageContent() {
   const [tripNotes, setTripNotes] = React.useState("");
   const [converting, setConverting] = React.useState(false);
 
-  // Archive Enquiry Modal State
-  const [isArchiveOpen, setIsArchiveOpen] = React.useState(false);
-  const [archiving, setArchiving] = React.useState(false);
-
   // Cancel Enquiry Confirmation State
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false);
   const [cancellingEnquiry, setCancellingEnquiry] = React.useState(false);
@@ -521,28 +517,6 @@ function EnquiryDetailPageContent() {
     }
   };
 
-  // Soft Archive Enquiry
-  const handleArchiveEnquiry = async () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!enquiry) return;
-
-    try {
-      setArchiving(true);
-      await enquiryClient.archiveEnquiry(id);
-      toast.success(`Enquiry ${enquiry.enquiryNumber} archived.`);
-      setIsArchiveOpen(false);
-      router.push("/enquiries");
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to archive enquiry.");
-    } finally {
-      setArchiving(false);
-    }
-  };
-
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "TBD";
     const d = new Date(date);
@@ -774,16 +748,6 @@ function EnquiryDetailPageContent() {
                         >
                           <AlertCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
                           Mark as Cancelled
-                        </DropdownMenuItem>
-                      )}
-                      {canDeleteEnquiry && (
-                        <DropdownMenuItem
-                          onClick={() => setIsArchiveOpen(true)}
-                          disabled={isReadOnly}
-                          className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                          Archive Enquiry
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuGroup>
@@ -2335,42 +2299,6 @@ function EnquiryDetailPageContent() {
                 </Button>
               </DialogFooter>
             </form>
-          </DialogContent>
-        </Dialog>
-
-        {/* ─── ARCHIVE ENQUIRY MODAL ─── */}
-        <Dialog open={isArchiveOpen} onOpenChange={setIsArchiveOpen}>
-          <DialogContent className="bg-white border border-slate-200 rounded-2xl max-w-md p-6 shadow-xl">
-            <DialogHeader>
-              <DialogTitle className="text-slate-900 font-bold text-base flex items-center gap-2">
-                <Trash2 className="h-4 w-4 text-rose-600" />
-                <span>Archive Travel Enquiry</span>
-              </DialogTitle>
-              <DialogDescription className="text-slate-500 text-xs mt-1">
-                Are you sure you want to archive {enquiry.enquiryNumber}? This will remove it from the active pipeline.
-              </DialogDescription>
-            </DialogHeader>
-
-            <DialogFooter className="mt-6 flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsArchiveOpen(false)}
-                className="bg-white border-slate-200 text-xs h-8 cursor-pointer"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleArchiveEnquiry}
-                disabled={archiving}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-8 cursor-pointer"
-              >
-                {archiving ? "Archiving..." : "Confirm Archive"}
-              </Button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
 

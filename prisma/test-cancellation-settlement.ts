@@ -256,7 +256,64 @@ function main() {
   assert.match(cancelPanel, /No Refund/);
   console.log("  [PASS] 14. Cancel Booking dialog and validation support PENDING, REFUND_DONE (full/partial atomic receipt), and NO_REFUND");
 
-  console.log("\nAll 14 Cancellation & Settlement Redesign checks passed.");
+  // 15. Global Archive Removal & Unified Business Lifecycle
+  const uiFilesNoArchive = [
+    "src/app/(dashboard)/enquiries/page.tsx",
+    "src/app/(dashboard)/enquiries/[id]/page.tsx",
+    "src/app/(dashboard)/trips/page.tsx",
+    "src/app/(dashboard)/trips/[id]/page.tsx",
+    "src/app/(dashboard)/quotations/page.tsx",
+    "src/app/(dashboard)/bookings/page.tsx",
+    "src/app/(dashboard)/bookings/[id]/page.tsx",
+    "src/app/(dashboard)/payments/page.tsx",
+    "src/app/(dashboard)/customers/page.tsx",
+    "src/app/(dashboard)/customers/[id]/page.tsx",
+    "src/app/(dashboard)/hotels/page.tsx",
+    "src/app/(dashboard)/hotels/[id]/page.tsx",
+    "src/app/(dashboard)/vehicles/page.tsx",
+    "src/app/(dashboard)/vehicles/[id]/page.tsx",
+    "src/app/(dashboard)/rate-sheets/page.tsx",
+    "src/app/(dashboard)/rate-sheets/[id]/page.tsx",
+    "src/components/enquiries/enquiry-table.tsx",
+    "src/components/enquiries/enquiry-pipeline.tsx",
+  ];
+  for (const rel of uiFilesNoArchive) {
+    const content = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    assert.doesNotMatch(content, /Archive (Enquiry|Trip|Quotation|Booking|Payment|Client|Customer|Hotel|Vehicle|Rate Sheet)/, `Unexpected Archive UI in ${rel}`);
+    assert.doesNotMatch(content, /Show Archived/, `Unexpected Show Archived filter in ${rel}`);
+  }
+  const quoteSvcSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "src/lib/services/quotation-service.ts"),
+    "utf8"
+  );
+  assert.match(quoteSvcSrc, /Accepted quotations cannot have pricing, currency, tier, or status modified directly/);
+  assert.match(opsSvcSrc, /status: \{ notIn: \[OperationStatus\.COMPLETED, OperationStatus\.CANCELLED\] \}/);
+  const dashSvcSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "src/lib/services/dashboard-service.ts"),
+    "utf8"
+  );
+  assert.match(dashSvcSrc, /status: \{ notIn: \[OperationStatus\.COMPLETED, OperationStatus\.CANCELLED\] \}/);
+  console.log("  [PASS] 15. Global Archive UI removed, accepted quotation pricing locked, and Operations/Dashboard exclude completed/cancelled/archived parents");
+
+  // 16. Operations ID contract & Supplier Disbursement refresh
+  const opsClientSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "src/lib/api-client/operations-client.ts"),
+    "utf8"
+  );
+  assert.doesNotMatch(opsClientSrc, /const direct = await this\.getOperation\(tripId\)/);
+  const finClientSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "src/lib/api-client/finance-client.ts"),
+    "utf8"
+  );
+  assert.match(finClientSrc, /recordSupplierPayment[\s\S]*invalidateApiCache\(\["\/api\/operations",\s*"\/api\/finance",\s*"\/api\/payments",\s*"\/api\/bookings",\s*"\/api\/dashboard"\]\)/);
+  const payDlgSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "src/components/finance/record-supplier-payment-dialog.tsx"),
+    "utf8"
+  );
+  assert.match(payDlgSrc, /submittingRef\.current \|\| loading/);
+  console.log("  [PASS] 16. getOperationByTripId never calls /api/operations/[tripId], recordSupplierPayment invalidates caches, and dialog prevents duplicate submits");
+
+  console.log("\nAll 16 Cancellation & Settlement Redesign checks passed.");
 }
 
 main();

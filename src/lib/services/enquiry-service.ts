@@ -613,7 +613,8 @@ export const enquiryService = {
           specialRequirements: data.specialRequirements,
           notes: data.notes,
           internalNotes: data.internalNotes,
-          assignedTo: data.assignedTo,
+          assignedTo: actor?.userName?.trim() || null,
+          assignedToUserId: actor?.userId || null,
           nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
         },
         include: {

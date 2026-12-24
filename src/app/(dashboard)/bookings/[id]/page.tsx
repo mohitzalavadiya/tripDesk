@@ -393,34 +393,6 @@ function BookingDetailPageContent() {
     }
   };
 
-  // Archive / Delete Payment
-  const handleDeletePayment = (paymentId: string, paymentNumber: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive payment record?",
-      description: `Archive payment ${paymentNumber}? This will recalculate the booking balance.`,
-      confirmText: "Archive Payment",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await paymentClient.deletePayment(paymentId);
-          toast.success(`Payment ${paymentNumber} archived.`);
-          setConfirmAction(null);
-          await fetchBooking(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the payment record. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
-
   // Generate Booking Documents
   const handleGenerateDocuments = async () => {
     if (isReadOnly) {
@@ -1699,18 +1671,7 @@ function BookingDetailPageContent() {
                             {formatCurrency(Number(p.amount))}
                           </TableCell>
                           <TableCell className="py-3 px-4 text-right">
-                            {canDeletePayment ? (
-                              <button
-                                onClick={() => handleDeletePayment(p.id, p.paymentNumber)}
-                                disabled={isReadOnly}
-                                title="Archive Payment"
-                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            ) : (
-                              <span className="text-[10px] text-slate-300">—</span>
-                            )}
+                            <span className="text-[10px] text-slate-300">—</span>
                           </TableCell>
                         </TableRow>
                       ))}

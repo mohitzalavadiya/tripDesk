@@ -195,50 +195,10 @@ function CustomersPageContent() {
     setSearch("");
     setDebouncedSearch("");
     setCityFilter("");
-    setIncludeArchived(false);
     setPage(1);
   };
 
-  const isFilterActive = search.trim() !== "" || cityFilter !== "" || includeArchived;
-
-  // Archive Customer
-  const handleArchive = (id: string, name: string, customerNumber?: string | null) => {
-    if (isCentralReadOnly) {
-      setShowReadOnlyDialog(true);
-      return;
-    }
-    if (isReadOnly) {
-      toast.error("Modifications are restricted in read-only mode.");
-      return;
-    }
-
-    const ref = customerNumber ? `${customerNumber} (${name})` : name;
-    setConfirmAction({
-      title: "Archive customer?",
-      description: `Archive customer ${ref}? Historical trips, quotations, and bookings will remain intact.`,
-      confirmText: "Archive Customer",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await customerClient.archiveCustomer(id);
-          toast.success(`Customer ${ref} archived successfully.`);
-          setConfirmAction(null);
-          await fetchCustomers(true);
-        } catch (err: any) {
-          if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
-            setLocalReadOnly(true);
-            refreshSubscription();
-            toast.error("Modifications restricted. Read-only mode is active.");
-          } else {
-            toast.error(getErrorMessage(err, "We couldn't archive the customer. Please try again."));
-          }
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
+  const isFilterActive = search.trim() !== "" || cityFilter !== "";
 
   // Telemetry Aggregates
   const totalCustomers = pagination.total;
@@ -385,15 +345,6 @@ function CustomersPageContent() {
                     </button>
                   )}
                 </div>
-                <label className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeArchived}
-                    onChange={(e) => setIncludeArchived(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Show Archived</span>
-                </label>
               </div>
             </div>
           </div>
@@ -557,17 +508,6 @@ function CustomersPageContent() {
                                     <Eye className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                     View 360 Profile
                                   </DropdownMenuItem>
-
-                                  {!isArchived && (
-                                    <DropdownMenuItem
-                                      onClick={() => handleArchive(c.id, c.name, c.customerNumber)}
-                                      disabled={isReadOnly}
-                                      className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md"
-                                    >
-                                      <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                      Archive Client
-                                    </DropdownMenuItem>
-                                  )}
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>
                             </DropdownMenu>

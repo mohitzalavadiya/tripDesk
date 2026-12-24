@@ -195,34 +195,6 @@ export default function RateSheetDetailPage() {
     }
   };
 
-  const handleArchive = () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!rateSheet) return;
-    setConfirmAction({
-      title: "Archive rate sheet?",
-      description: `Archive rate sheet "${rateSheet.name}"? Historical quotation records will remain safe.`,
-      confirmText: "Archive Rate Sheet",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await rateSheetClient.archiveRateSheet(id);
-          toast.success(`Rate sheet ${rateSheet.name} archived.`);
-          setConfirmAction(null);
-          router.push("/rate-sheets");
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the rate sheet. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
-
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "—";
     const d = new Date(date);
@@ -335,32 +307,6 @@ export default function RateSheetDetailPage() {
                 <Edit2 className="h-3.5 w-3.5 text-slate-500" />
                 Edit
               </Button>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="bg-white hover:bg-slate-50 border-slate-200 h-8 w-8 p-0 rounded-lg shadow-2xs cursor-pointer"
-                    >
-                      <MoreVertical className="h-3.5 w-3.5 text-slate-500" />
-                    </Button>
-                  }
-                />
-                <DropdownMenuContent align="end" className="w-44 bg-white border border-slate-200 rounded-xl p-1 text-xs">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      onClick={handleArchive}
-                      disabled={isReadOnly}
-                      className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                      Archive Rate
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           </div>
         </div>

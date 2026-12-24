@@ -144,23 +144,6 @@ export default function HotelProfilePage() {
     return `${base} ${err ? "border-red-500 focus-visible:ring-red-500" : ""}`;
   };
 
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-
-  // Archive action
-  const handleArchive = async () => {
-    try {
-      setIsArchiving(true);
-      await hotelClient.archiveHotel(hotelId);
-      toast.success("Hotel archived successfully.");
-      setConfirmOpen(false);
-      router.push("/hotels");
-    } catch (err: any) {
-      toast.error(getErrorMessage(err, "We couldn't archive the hotel. Please try again."));
-    } finally {
-      setIsArchiving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8 bg-slate-50/50">
@@ -252,16 +235,6 @@ export default function HotelProfilePage() {
               className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
             >
               <Edit className="h-3.5 w-3.5 mr-1 text-slate-400" /> Edit
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isReadOnly || isArchiving}
-              onClick={() => setConfirmOpen(true)}
-              className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Archive className="h-3.5 w-3.5 mr-1 text-rose-500" />
-              {isArchiving ? "Archiving..." : "Archive"}
             </Button>
           </div>
         </div>
@@ -492,18 +465,6 @@ export default function HotelProfilePage() {
         </Dialog>
 
         {/* Confirmation Dialog */}
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={(open) => {
-            if (!open && !isArchiving) setConfirmOpen(false);
-          }}
-          title="Archive hotel property?"
-          description={`Are you sure you want to archive "${hotel?.name}"? Historical trip reservations will remain intact.`}
-          confirmText="Archive Hotel"
-          variant="destructive"
-          loading={isArchiving}
-          onConfirm={handleArchive}
-        />
       </div>
     </div>
   );

@@ -264,7 +264,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<SupplierPayment>>(res);
+    const out = await handleResponse<SingleResponse<SupplierPayment>>(res);
+    invalidateApiCache(["/api/operations", "/api/finance", "/api/payments", "/api/bookings", "/api/dashboard"]);
+    return out;
   },
 
   /**

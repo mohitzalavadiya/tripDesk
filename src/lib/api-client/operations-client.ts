@@ -312,19 +312,11 @@ export const operationsClient = {
   },
 
   /**
-   * Get operation by Trip ID (falls back to search by tripId)
+   * Get operation by Trip ID (always resolves via tripId query before fetching by TripOperation.id)
    */
   async getOperationByTripId(
     tripId: string
   ): Promise<SingleResponse<OperationDetailWithRelations | null>> {
-    // Check if tripId is directly an operation ID first or search by tripId
-    try {
-      const direct = await this.getOperation(tripId);
-      if (direct.data) return direct;
-    } catch {
-      // ignore and search by tripId
-    }
-
     const list = await this.getOperations({ tripId, limit: 1 });
     if (list.data && list.data.length > 0) {
       return this.getOperation(list.data[0].id);

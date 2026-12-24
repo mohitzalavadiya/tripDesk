@@ -300,30 +300,6 @@ export default function TripsPage() {
 
   const isFilterActive = search.trim() !== "" || statusFilter !== "ALL";
 
-  // Handle trip archive / soft delete
-  const handleArchive = async (id: string, title: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Trip modifications are restricted to read-only mode.");
-      return;
-    }
-
-    try {
-      setArchivingId(id);
-      await tripClient.archiveTrip(id);
-      toast.success(`Trip "${title}" archived successfully.`);
-      await fetchTrips(true);
-    } catch (err: any) {
-      if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
-        setIsReadOnly(true);
-        toast.error("Subscription expired. Trip modifications are restricted.");
-      } else {
-        toast.error(err?.message || "Failed to archive trip.");
-      }
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
   const formatDate = (dateStr: string | Date) => {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return String(dateStr);
@@ -616,14 +592,6 @@ export default function TripsPage() {
                                   >
                                     <Eye className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                     Open Workspace
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => handleArchive(trip.id, trip.title)}
-                                    disabled={isReadOnly || archivingId === trip.id}
-                                    className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                  >
-                                    <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                    {archivingId === trip.id ? "Archiving..." : "Archive Trip"}
                                   </DropdownMenuItem>
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>

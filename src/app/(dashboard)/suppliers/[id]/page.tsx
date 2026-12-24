@@ -250,34 +250,6 @@ export default function SupplierDetailPage() {
     }
   };
 
-  const handleArchive = () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!supplier) return;
-    setConfirmAction({
-      title: "Archive supplier?",
-      description: `Archive supplier "${supplier.name}"? Linked rate sheets will remain safe.`,
-      confirmText: "Archive Supplier",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await supplierClient.archiveSupplier(id);
-          toast.success(`Supplier ${supplier.name} archived.`);
-          setConfirmAction(null);
-          router.push("/suppliers");
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the supplier. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
-
   const handleReactivate = async () => {
     if (isReadOnly) {
       toast.error("Subscription expired. Read-only mode is active.");
@@ -473,7 +445,7 @@ export default function SupplierDetailPage() {
                 />
                 <DropdownMenuContent align="end" className="w-44 bg-white border border-slate-200 rounded-xl p-1 text-xs">
                   <DropdownMenuGroup>
-                    {supplier.status === "INACTIVE" || supplier.archivedAt ? (
+                    {(supplier.status === "INACTIVE" || supplier.archivedAt) && (
                       <DropdownMenuItem
                         onClick={handleReactivate}
                         disabled={isReadOnly}
@@ -481,15 +453,6 @@ export default function SupplierDetailPage() {
                       >
                         <RotateCcw className="h-3.5 w-3.5 mr-2 text-emerald-500" />
                         Reactivate
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        onClick={handleArchive}
-                        disabled={isReadOnly}
-                        className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                        Archive Supplier
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuGroup>

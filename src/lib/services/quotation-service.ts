@@ -965,6 +965,27 @@ export const quotationService = {
       throw new Error("Quotation not found.");
     }
 
+    if (existing.status === QuotationStatus.ACCEPTED) {
+      const mutatesCommercials =
+        data.subtotal !== undefined ||
+        data.markupPercentage !== undefined ||
+        data.markupAmount !== undefined ||
+        data.discountPercentage !== undefined ||
+        data.discountAmount !== undefined ||
+        data.taxRate !== undefined ||
+        data.taxPercentage !== undefined ||
+        data.taxMode !== undefined ||
+        data.gstTreatment !== undefined ||
+        data.tier !== undefined ||
+        data.currency !== undefined ||
+        (data.status !== undefined && data.status !== QuotationStatus.ACCEPTED);
+      if (mutatesCommercials) {
+        throw new Error(
+          "Accepted quotations cannot have pricing, currency, tier, or status modified directly. Create a new quotation version instead."
+        );
+      }
+    }
+
     const taxConfig = await this.resolveQuotationTaxConfig(
       agencyId,
       {

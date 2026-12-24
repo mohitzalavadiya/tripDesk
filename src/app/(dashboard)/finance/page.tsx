@@ -75,7 +75,7 @@ function FinanceDashboardContent() {
   const canCreateFinance = isAgencyOwner || hasStaffPermission("FINANCE", "create");
   const canRecordReceipt = isAgencyOwner || hasStaffPermission("PAYMENTS", "recordReceipt");
 
-  const [preset, setPreset] = React.useState<FinancePreset>("LAST_30_DAYS");
+  const [preset, setPreset] = React.useState<FinancePreset>("CURRENT_YEAR");
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState(false);
   const [data, setData] = React.useState<FinanceDashboardResult | null>(null);

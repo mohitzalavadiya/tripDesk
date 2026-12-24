@@ -425,33 +425,7 @@ function EnquiriesPageContent() {
     }
   };
 
-  // Archive Enquiry
-  const handleArchive = (id: string, enquiryNumber: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode active.");
-      return;
-    }
 
-    setConfirmAction({
-      title: "Archive enquiry?",
-      description: `Archive enquiry ${enquiryNumber}? Converted trips will remain intact.`,
-      confirmText: "Archive Enquiry",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await enquiryClient.archiveEnquiry(id);
-          toast.success(`Enquiry ${enquiryNumber} archived.`);
-          setConfirmAction(null);
-          await fetchEnquiries(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the enquiry. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
 
   // KPI telemetry sums (prefers server-aggregated global stats matching active filters)
   const stats = React.useMemo(() => {
@@ -1008,7 +982,6 @@ function EnquiriesPageContent() {
                   updatingIds={updatingIds}
                   onStatusChange={canUpdateEnquiry ? handleStatusChange : undefined}
                   onConvertTrip={handleConvertTrip}
-                  onArchive={canDeleteEnquiry ? handleArchive : undefined}
                   onQuickLog={(enq) => {
                     setQuickLogEnquiry(enq);
                     setIsQuickLogOpen(true);
@@ -1023,7 +996,6 @@ function EnquiriesPageContent() {
                     updatingIds={updatingIds}
                     onStatusChange={canUpdateEnquiry ? handleStatusChange : undefined}
                     onConvertTrip={handleConvertTrip}
-                    onArchive={canDeleteEnquiry ? handleArchive : undefined}
                     onAssign={canReassignLead ? (enq) => setAssignModalEnquiry(enq) : undefined}
                     onRefresh={() => fetchEnquiries(true)}
                   />

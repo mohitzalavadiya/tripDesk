@@ -444,7 +444,6 @@ function PaymentsPageContent() {
     }
   };
 
-  // Archive Customer Payment
   const [confirmAction, setConfirmAction] = React.useState<{
     title: string;
     description: string;
@@ -453,33 +452,6 @@ function PaymentsPageContent() {
     action: () => Promise<void>;
   } | null>(null);
   const [actionLoading, setActionLoading] = React.useState(false);
-
-  const handleDeleteCustomerPayment = (id: string, num: string) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Modifications are restricted.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive payment transaction?",
-      description: `Archive payment transaction ${num}? This will recalculate the corresponding booking balance.`,
-      confirmText: "Archive Payment",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await paymentClient.deletePayment(id);
-          toast.success(`Payment ${num} archived successfully.`);
-          setConfirmAction(null);
-          await fetchAllPayments(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the payment. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
 
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "TBD";
@@ -918,18 +890,7 @@ function PaymentsPageContent() {
                             className="py-3.5 px-4 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {isCustomer ? (
-                              <button
-                                onClick={() => handleDeleteCustomerPayment(item.id, item.paymentNumber)}
-                                disabled={isReadOnly}
-                                title="Archive Payment"
-                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md cursor-pointer disabled:opacity-50 transition-colors"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            ) : (
-                              <span className="text-slate-300 text-xs">—</span>
-                            )}
+                            <span className="text-slate-300 text-xs">—</span>
                           </TableCell>
                         </TableRow>
                       );

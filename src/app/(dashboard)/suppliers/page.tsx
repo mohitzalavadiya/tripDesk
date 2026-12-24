@@ -167,41 +167,11 @@ export default function SuppliersPage() {
     setDebouncedSearch("");
     setTypeFilter("all");
     setStatusFilter("all");
-    setIncludeArchived(false);
     setPage(1);
   };
 
   const isFilterActive =
-    search.trim() !== "" || typeFilter !== "all" || statusFilter !== "all" || includeArchived;
-
-  // Handle Archive
-  const handleArchive = (id: string, name: string, code?: string | null) => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    const ref = code ? `${code} (${name})` : name;
-    setConfirmAction({
-      title: "Archive supplier?",
-      description: `Archive supplier ${ref}? Linked rate sheets and historical records remain intact.`,
-      confirmText: "Archive Supplier",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await supplierClient.archiveSupplier(id);
-          toast.success(`Supplier ${ref} archived successfully.`);
-          setConfirmAction(null);
-          await fetchSuppliers(true);
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the supplier. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
+    search.trim() !== "" || typeFilter !== "all" || statusFilter !== "all";
 
   // Handle Reactivate
   const handleReactivate = async (id: string, name: string, code?: string | null) => {
@@ -345,18 +315,6 @@ export default function SuppliersPage() {
                     <X className="h-4 w-4" />
                   </button>
                 )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeArchived}
-                    onChange={(e) => setIncludeArchived(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Show Archived</span>
-                </label>
               </div>
             </div>
           </div>
@@ -530,7 +488,7 @@ export default function SuppliersPage() {
                                     Add Rate Sheet
                                   </DropdownMenuItem>
 
-                                  {isArchived || s.status === "INACTIVE" ? (
+                                  {(isArchived || s.status === "INACTIVE") && (
                                     <DropdownMenuItem
                                       onClick={() => handleReactivate(s.id, s.name, s.supplierCode)}
                                       disabled={isReadOnly}
@@ -538,15 +496,6 @@ export default function SuppliersPage() {
                                     >
                                       <RotateCcw className="mr-2 h-3.5 w-3.5 text-emerald-500" />
                                       Reactivate Supplier
-                                    </DropdownMenuItem>
-                                  ) : (
-                                    <DropdownMenuItem
-                                      onClick={() => handleArchive(s.id, s.name, s.supplierCode)}
-                                      disabled={isReadOnly}
-                                      className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md"
-                                    >
-                                      <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                      Archive Supplier
                                     </DropdownMenuItem>
                                   )}
                                 </DropdownMenuGroup>

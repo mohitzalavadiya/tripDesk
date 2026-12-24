@@ -635,7 +635,7 @@ function FollowUpsPageContent() {
     <div className="flex flex-col min-h-[calc(100vh-64px)] bg-slate-50/50 pb-4 md:pb-6">
       {isReadOnly && <ReadOnlyBanner />}
 
-      <div className="max-w-[1550px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-4">
         <PageHeader
           title="CRM Follow-ups & Callbacks"
           description="Streamline customer touchpoints, track callbacks, log interaction outcomes, and prevent lost leads."
@@ -651,7 +651,42 @@ function FollowUpsPageContent() {
           }
         />
 
-        <div className="space-y-6 max-w-7xl mx-auto w-full">
+        <div className="space-y-4 w-full">
+        {/* Ownership Scope Toggle (Moved above KPI cards) */}
+        <div className="flex items-center justify-end w-full">
+          <div className="inline-flex items-center bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => {
+                setAssigneeScope("all");
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                assigneeScope === "all"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              All Team
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAssigneeScope("my");
+                setAssignedUserFilter("all");
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                assigneeScope === "my"
+                  ? "bg-indigo-600 text-white shadow-2xs"
+                  : "text-slate-600 hover:text-indigo-700"
+              }`}
+            >
+              My Follow-ups
+            </button>
+          </div>
+        </div>
+
         {/* KPI TELEMETRY CARDS */}
 
         <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -746,263 +781,6 @@ function FollowUpsPageContent() {
               <div className="text-xs text-slate-500 mt-0.5">Recorded interactions</div>
             </div>
           </button>
-        </div>
-
-        {/* CONTROLS & FILTER BAR */}
-
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 md:pb-0 md:flex-wrap w-full lg:w-auto">
-            {(["today", "overdue", "upcoming", "completed", "all"] as const).map((tab) => (
-              <Button
-                key={tab}
-                variant={scope === tab ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleScopeChange(tab)}
-
-                className={`capitalize text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap ${
-                  scope === tab
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900 border-slate-200"
-                }`}
-              >
-                {tab === "today" && `Today (${summary.todayCount})`}
-                {tab === "overdue" && `Overdue (${summary.overdueCount})`}
-                {tab === "upcoming" && `Upcoming (${summary.upcomingCount})`}
-                {tab === "completed" && `Completed (${summary.completedCount})`}
-                {tab === "all" && `All Tasks (${summary.totalPending + summary.completedCount})`}
-              </Button>
-            ))}
-          </div>
-
-
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
-            <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px] md:w-56">
-              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Search lead or customer..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-10 pr-9 h-9.5 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 focus-visible:bg-white transition-all"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-
-            <Select
-              value={typeFilter}
-              onValueChange={(val) => {
-                setTypeFilter(val || "all");
-                setPage(1);
-              }}
-            >
-
-              <SelectTrigger className="h-9.5 w-full sm:w-32 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none">
-                <SelectValue placeholder="All Channels">
-                  {(val) => TYPE_FILTER_LABELS[val] ?? "All Channels"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="all">All Channels</SelectItem>
-                <SelectItem value="CALL">Call</SelectItem>
-                <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
-                <SelectItem value="EMAIL">Email</SelectItem>
-                <SelectItem value="MEETING">Meeting</SelectItem>
-                <SelectItem value="OTHER">Other</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={priorityFilter}
-              onValueChange={(val) => {
-                setPriorityFilter(val || "all");
-                setPage(1);
-              }}
-            >
-
-              <SelectTrigger className="h-9.5 w-full sm:w-32 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none">
-                <SelectValue placeholder="All Priorities">
-                  {(val) => PRIORITY_FILTER_LABELS[val] ?? "All Priorities"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="all">All Priorities</SelectItem>
-                <SelectItem value="URGENT">Urgent</SelectItem>
-                <SelectItem value="HIGH">High</SelectItem>
-                <SelectItem value="MEDIUM">Medium</SelectItem>
-                <SelectItem value="LOW">Low</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={statusFilter}
-              onValueChange={(val) => {
-                setStatusFilter(val || "all");
-                setPage(1);
-              }}
-            >
-
-              <SelectTrigger className="h-9.5 w-full sm:w-32 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none">
-                <SelectValue placeholder="All Statuses">
-                  {(val) => STATUS_FILTER_LABELS[val] ?? "All Statuses"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="CANCELLED">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Ownership Scope: All vs My Follow-ups */}
-            <div className="flex items-center bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 col-span-2 sm:col-span-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setAssigneeScope("all");
-                  setPage(1);
-                }}
-                className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  assigneeScope === "all"
-                    ? "bg-white text-slate-900 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                All Team
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAssigneeScope("my");
-                  setAssignedUserFilter("all");
-                  setPage(1);
-                }}
-                className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  assigneeScope === "my"
-                    ? "bg-indigo-600 text-white shadow-2xs"
-                    : "text-slate-600 hover:text-indigo-700"
-                }`}
-              >
-                My Follow-ups
-              </button>
-            </div>
-
-            {/* Assigned Consultant Filter */}
-            <Select
-              value={assigneeScope === "my" ? "all" : assignedUserFilter}
-              disabled={assigneeScope === "my"}
-              onValueChange={(val) => {
-                setAssignedUserFilter(val || "all");
-                setPage(1);
-              }}
-            >
-
-              <SelectTrigger className="h-9.5 w-full sm:w-40 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none disabled:opacity-50">
-                <SelectValue placeholder="All Consultants">
-                  {(val: string | null) => {
-                    if (!val || val === "all") return "All Consultants";
-                    if (val.startsWith("user:")) {
-                      const uid = val.slice(5);
-                      const match = assignees.find((a) => a.id === uid);
-                      return match ? (match.name || match.email || uid) : "Consultant";
-                    }
-                    if (val.startsWith("name:")) {
-                      return val.slice(5);
-                    }
-                    return val;
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="all">All Consultants</SelectItem>
-                {assignees.map((a) => {
-                  const key = a.id ? `user:${a.id}` : `name:${a.name}`;
-                  return (
-                    <SelectItem key={key} value={key}>
-                      {a.name || a.email}{!a.isUser ? " (Historical)" : ""}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-
-            {/* Date Range Preset Filter (Asia/Kolkata IST) */}
-            <Select
-              value={datePreset}
-              onValueChange={(val) => {
-                setDatePreset(val || "all");
-                const { dateStr: todayIstStr, start: istTodayStart } = getTodayBoundaries("Asia/Kolkata");
-                if (val === "today") {
-                  setStartDateFilter(todayIstStr);
-                  setEndDateFilter(todayIstStr);
-                } else if (val === "this_week") {
-                  const [y, m, d] = todayIstStr.split("-").map(Number);
-                  const istRef = new Date(Date.UTC(y, m - 1, d));
-                  const dow = istRef.getUTCDay();
-                  const startWeek = new Date(Date.UTC(y, m - 1, d - dow));
-                  const endWeek = new Date(Date.UTC(y, m - 1, d + (6 - dow)));
-                  setStartDateFilter(startWeek.toISOString().split("T")[0]);
-                  setEndDateFilter(endWeek.toISOString().split("T")[0]);
-                } else if (val === "this_month") {
-                  const [y, m] = todayIstStr.split("-").map(Number);
-                  const startMonth = new Date(Date.UTC(y, m - 1, 1));
-                  const endMonth = new Date(Date.UTC(y, m, 0));
-                  void istTodayStart;
-                  setStartDateFilter(startMonth.toISOString().split("T")[0]);
-                  setEndDateFilter(endMonth.toISOString().split("T")[0]);
-                } else {
-                  setStartDateFilter("");
-                  setEndDateFilter("");
-                }
-                setPage(1);
-              }}
-            >
-
-              <SelectTrigger className="h-9.5 w-full sm:w-32 text-xs rounded-xl bg-slate-50/70 border-slate-200 hover:border-slate-300 text-slate-800 font-medium focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:border-indigo-500 transition-all select-none">
-                <SelectValue placeholder="All Dates" />
-              </SelectTrigger>
-              <SelectContent className="rounded-2xl bg-white/95 backdrop-blur-md p-1.5 text-slate-800 shadow-xl border border-slate-200/90 z-50">
-                <SelectItem value="all">All Dates</SelectItem>
-                <SelectItem value="today">Today</SelectItem>
-                <SelectItem value="this_week">This Week</SelectItem>
-                <SelectItem value="this_month">This Month</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {hasActiveFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleResetFilters}
-
-                className="h-9.5 w-full sm:w-auto justify-center text-xs text-slate-600 hover:text-rose-600 hover:bg-rose-50 gap-1 px-2.5 rounded-xl border border-slate-200 sm:border-transparent cursor-pointer"
-                title="Reset all filters"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </Button>
-            )}
-
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => fetchData()}
-              title="Refresh"
-
-              className={`h-9.5 w-full sm:w-9.5 text-slate-600 border-slate-200 rounded-xl hover:bg-slate-50 cursor-pointer ${hasActiveFilters ? "col-span-2 sm:col-span-1" : ""}`}
-            >
-              <RotateCcw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            </Button>
-          </div>
         </div>
 
         {/* MAIN TABLE CONTENT */}

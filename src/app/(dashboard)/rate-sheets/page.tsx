@@ -170,51 +170,11 @@ export default function RateSheetsPage() {
     setDebouncedSearch("");
     setTypeFilter("ALL");
     setStatusFilter("ALL");
-    setIncludeArchived(false);
     setPage(1);
   };
 
   const isFilterActive =
-    search.trim() !== "" || typeFilter !== "ALL" || statusFilter !== "ALL" || includeArchived;
-
-  // Handle Archive
-  const handleArchive = (id: string, name: string, number?: string | null) => {
-    if (isCentralReadOnly) {
-      setShowReadOnlyDialog(true);
-      return;
-    }
-    if (isReadOnly) {
-      toast.error("Modifications are restricted in read-only mode.");
-      return;
-    }
-
-    const ref = number ? `${number} (${name})` : name;
-    setConfirmAction({
-      title: "Archive rate sheet?",
-      description: `Archive rate sheet ${ref}? Historical quotations will remain intact.`,
-      confirmText: "Archive Rate Sheet",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await rateSheetClient.archiveRateSheet(id);
-          toast.success(`Rate sheet ${ref} archived.`);
-          setConfirmAction(null);
-          await fetchRateSheets(true);
-        } catch (err: any) {
-          if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
-            setLocalReadOnly(true);
-            refreshSubscription();
-            toast.error("Modifications restricted. Read-only mode is active.");
-          } else {
-            toast.error(getErrorMessage(err, "We couldn't archive the rate sheet. Please try again."));
-          }
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
+    search.trim() !== "" || typeFilter !== "ALL" || statusFilter !== "ALL";
 
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "—";
@@ -378,18 +338,6 @@ export default function RateSheetsPage() {
                     <X className="h-4 w-4" />
                   </button>
                 )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeArchived}
-                    onChange={(e) => setIncludeArchived(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Show Archived</span>
-                </label>
               </div>
             </div>
           </div>
@@ -572,17 +520,6 @@ export default function RateSheetsPage() {
                                     <Eye className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                     View Details
                                   </DropdownMenuItem>
-
-                                  {!isArchived && (
-                                    <DropdownMenuItem
-                                      onClick={() => handleArchive(rs.id, rs.name, rs.rateSheetNumber)}
-                                      disabled={isReadOnly}
-                                      className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md"
-                                    >
-                                      <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                      Archive Rate
-                                    </DropdownMenuItem>
-                                  )}
                                 </DropdownMenuGroup>
                               </DropdownMenuContent>
                             </DropdownMenu>

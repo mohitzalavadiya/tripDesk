@@ -164,13 +164,14 @@ phase 2
 check responsive
 need to add option for Hotel in trip
 Cancellation & Settlement architecture
+fix role feature
+check booking archive flow. data not refresh
 
 CRM Follow-ups & Callbacks UI
 Register New Customer UI
 check show key insted of value
 Add fix amout markup
 fix gst and amt issue
-fix role feature
 fix number field
 Payment Terms & Milestone Schedule
 

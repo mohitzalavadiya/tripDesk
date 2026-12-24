@@ -150,46 +150,6 @@ export default function ActivitiesPage() {
 
   const isFilterActive = search.trim() !== "";
 
-  // Archive Activity
-  const handleArchive = (id: string, name: string) => {
-    if (isCentralReadOnly) {
-      setShowReadOnlyDialog(true);
-      return;
-    }
-    if (isReadOnly) {
-      toast.error("Modifications are restricted in read-only mode.");
-      return;
-    }
-
-    setConfirmAction({
-      title: "Archive activity?",
-      description: `Archive activity "${name}"? This soft-deletes the record while keeping historical trip assignments safe.`,
-      confirmText: "Archive Activity",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          setArchivingId(id);
-          await activityClient.archiveActivity(id);
-          toast.success(`Activity "${name}" archived successfully.`);
-          setConfirmAction(null);
-          await fetchActivities(true);
-        } catch (err: any) {
-          if (err?.code === "READ_ONLY_ACCESS" || err?.statusCode === 403) {
-            setLocalReadOnly(true);
-            refreshSubscription();
-            toast.error("Modifications restricted. Read-only mode is active.");
-          } else {
-            toast.error(getErrorMessage(err, "We couldn't archive the activity. Please try again."));
-          }
-        } finally {
-          setActionLoading(false);
-          setArchivingId(null);
-        }
-      },
-    });
-  };
-
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 to-slate-100/50 pb-4 md:pb-6">
       <div className="max-w-[1550px] mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-4 space-y-3">
@@ -370,14 +330,6 @@ export default function ActivitiesPage() {
                                 >
                                   <Eye className="mr-2 h-3.5 w-3.5 text-slate-400" />
                                   View Details
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleArchive(act.id, act.name)}
-                                  disabled={isReadOnly || archivingId === act.id}
-                                  className="text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded-md disabled:opacity-50"
-                                >
-                                  <Archive className="mr-2 h-3.5 w-3.5 text-rose-500" />
-                                  {archivingId === act.id ? "Archiving..." : "Archive Activity"}
                                 </DropdownMenuItem>
                               </DropdownMenuGroup>
                             </DropdownMenuContent>

@@ -792,6 +792,12 @@ export const bookingService = {
     if (!quotation) {
       throw new Error("Quotation not found or does not belong to this agency.");
     }
+    if (quotation.trip?.archivedAt) {
+      throw new Error("Cannot convert a quotation whose parent trip has been archived.");
+    }
+    if (quotation.customer?.archivedAt) {
+      throw new Error("Cannot convert a quotation for an archived customer.");
+    }
 
     // Eligibility: Must be explicitly ACCEPTED by customer with recorded timestamp
     if (quotation.status !== QuotationStatus.ACCEPTED) {

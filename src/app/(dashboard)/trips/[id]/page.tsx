@@ -607,28 +607,6 @@ export default function TripDetailPage() {
     },
   });
 
-  // Archive Trip
-  const handleArchiveTrip = () => {
-    setConfirmAction({
-      title: "Archive trip?",
-      description: `Archive trip "${trip?.title || "this trip"}"? Associated reservations and itinerary records will be preserved.`,
-      confirmText: "Archive Trip",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setIsArchiving(true);
-          await tripClient.archiveTrip(id);
-          toast.success("Trip archived successfully.");
-          router.push("/trips");
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "Failed to archive trip. Please try again."));
-        } finally {
-          setIsArchiving(false);
-        }
-      },
-    });
-  };
-
   // ──────────────────────── TRAVELER HANDLERS ─────────────────────────
   const handleOpenAddTraveler = () => {
     setTravelerName("");
@@ -1461,16 +1439,6 @@ export default function TripDetailPage() {
                 className="bg-white hover:bg-slate-50 border-slate-200 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 <Edit2 className="h-3.5 w-3.5 mr-1 text-slate-400 shrink-0" /> Edit Trip
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isReadOnly || isArchiving}
-                onClick={handleArchiveTrip}
-                className="bg-white hover:bg-rose-50 border-slate-200 text-rose-600 h-8 px-2.5 font-semibold text-xs rounded-lg shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Archive className="h-3.5 w-3.5 mr-1 text-rose-500 shrink-0" />
-                {isArchiving ? "Archiving..." : "Archive"}
               </Button>
             </div>
           </div>

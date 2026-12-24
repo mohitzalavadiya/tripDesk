@@ -421,35 +421,6 @@ function CustomerDetailPageContent() {
     }
   };
 
-  // Handle Archive Customer
-  const handleArchive = () => {
-    if (isReadOnly) {
-      toast.error("Subscription expired. Read-only mode is active.");
-      return;
-    }
-
-    if (!customer) return;
-    setConfirmAction({
-      title: "Archive customer?",
-      description: `Archive customer "${customer.name}"? All historical trips, quotations, and bookings remain safe in the database.`,
-      confirmText: "Archive Customer",
-      variant: "destructive",
-      action: async () => {
-        try {
-          setActionLoading(true);
-          await customerClient.archiveCustomer(id);
-          toast.success(`Customer ${customer.name} archived.`);
-          setConfirmAction(null);
-          router.push("/customers");
-        } catch (err: any) {
-          toast.error(getErrorMessage(err, "We couldn't archive the customer. Please try again."));
-        } finally {
-          setActionLoading(false);
-        }
-      },
-    });
-  };
-
   const formatDateDisplay = (date: Date | string | null | undefined) => {
     if (!date) return "—";
     const d = new Date(date);
@@ -648,14 +619,6 @@ function CustomerDetailPageContent() {
                     >
                       <Inbox className="h-3.5 w-3.5 mr-2 text-indigo-500" />
                       Create Enquiry
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={handleArchive}
-                      disabled={isReadOnly}
-                      className="text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                      Archive Customer
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
