@@ -146,7 +146,7 @@ export function CrmActionSummary({
             </Link>
           </div>
 
-          <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid gap-2 grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             {crmLoading
               ? [1, 2, 3, 4, 5, 6].map((i) => <CardSkeleton key={i} />)
               : radarItems.map((item) => {

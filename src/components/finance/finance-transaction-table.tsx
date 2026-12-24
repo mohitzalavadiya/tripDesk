@@ -21,6 +21,7 @@ TableRow,
 } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/costing-engine";
 import { UnifiedTransactionItem } from "@/lib/services/finance-service";
+import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { TransactionType } from "@/lib/validation/finance-schema";
 import {
 ArrowDownLeft,
@@ -108,9 +109,9 @@ export function FinanceTransactionTable({
 
   return (
     <Card className="border-border bg-card shadow-sm">
-      <CardHeader className="p-3.5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="space-y-1">
+      <CardHeader className="px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+          <div className="space-y-0.5">
             <CardTitle className="text-sm sm:text-base font-semibold flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary shrink-0" />
               <span>Unified Transaction Ledger</span>
@@ -232,7 +233,7 @@ export function FinanceTransactionTable({
                       </TableCell>
                       <TableCell>
                         <div className="text-xs font-medium">
-                          {txn.paymentMethod || "Direct"}
+                          {txn.paymentMethod ? formatEnumLabel(txn.paymentMethod) : "Direct"}
                         </div>
                         {txn.referenceNumber && (
                           <div className="text-[10px] font-mono text-muted-foreground truncate max-w-[120px]">

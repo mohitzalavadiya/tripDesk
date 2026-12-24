@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DestinationMultiSelect } from "@/components/shared/destination-multi-select";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { classifyEnquiryUrgency, stripIdempotencyMarker } from "@/lib/utils/crm-urgency";
+import { formatEmbeddedEnums, formatEnumLabel } from "@/lib/utils/enum-formatters";
 import {
   formatDestinationSummaryFromIds,
   matchDestinationIdsFromText,
@@ -47,7 +48,6 @@ enquiryClient,
 EnquiryWithRelations,
 } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/costing-engine";
-import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import { STANDARD_LOST_REASONS } from "@/lib/validation/enquiry-schema";
 import {
 Destination,
@@ -271,7 +271,7 @@ function EnquiryDetailPageContent() {
 
     try {
       await enquiryClient.transitionStage(id, { status });
-      toast.success(`Enquiry stage updated to ${status}.`);
+      toast.success(`Enquiry stage updated to ${formatEnumLabel(status)}.`);
       await fetchEnquiry();
     } catch (err: any) {
       toast.error(err?.message || "Failed to update stage.");
@@ -1394,14 +1394,15 @@ function EnquiryDetailPageContent() {
                     No CRM activity records logged yet.
                   </div>
                 ) : (
-                  <div className="relative pl-5 sm:pl-6 space-y-5 sm:space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                  <div className="max-h-[420px] overflow-y-auto pr-2 overscroll-contain">
+                    <div className="relative pl-5 sm:pl-6 space-y-5 sm:space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
                     {timeline.map((ev) => (
                       <div key={ev.id} className="relative group">
                         <div className="absolute -left-[23px] sm:-left-[27px] top-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 shadow-sm" />
                         <div className="bg-slate-50/70 p-3 sm:p-3.5 rounded-xl border border-slate-200/80 text-xs space-y-1">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900">{ev.title}</span>
+                              <span className="font-bold text-slate-900">{formatEmbeddedEnums(ev.title)}</span>
                               {ev.actorName && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
                                   <Users className="h-2.5 w-2.5 text-indigo-500" />
@@ -1418,7 +1419,7 @@ function EnquiryDetailPageContent() {
                               })}
                             </span>
                           </div>
-                          <p className="text-slate-600 leading-relaxed">{ev.description}</p>
+                          <p className="text-slate-600 leading-relaxed">{formatEmbeddedEnums(ev.description)}</p>
                           {ev.changes && ev.changes.length > 0 && (
                             <div className="mt-2 pt-2 border-t border-slate-200/60 space-y-1">
                               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Modifications:</span>
@@ -1426,9 +1427,9 @@ function EnquiryDetailPageContent() {
                                 {ev.changes.map((c, idx) => (
                                   <div key={idx} className="bg-white/80 p-1.5 rounded-lg border border-slate-200/70">
                                     <span className="font-semibold text-slate-700">{c.label || c.field}: </span>
-                                    <span className="line-through text-slate-400 mr-1">{String(c.oldValue ?? "empty")}</span>
+                                    <span className="line-through text-slate-400 mr-1">{c.oldValue ? formatEnumLabel(c.oldValue) : "empty"}</span>
                                     <span className="text-slate-400">→</span>
-                                    <span className="text-teal-700 font-semibold ml-1">{String(c.newValue ?? "empty")}</span>
+                                    <span className="text-teal-700 font-semibold ml-1">{c.newValue ? formatEnumLabel(c.newValue) : "empty"}</span>
                                   </div>
                                 ))}
                               </div>
@@ -1446,6 +1447,7 @@ function EnquiryDetailPageContent() {
                         </div>
                       </div>
                     ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1571,7 +1573,7 @@ function EnquiryDetailPageContent() {
                             </p>
                             {f.outcome && (
                               <div className="mt-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 w-fit">
-                                <strong>Outcome:</strong> {f.outcome}
+                                <strong>Outcome:</strong> {formatEnumLabel(f.outcome)}
                               </div>
                             )}
                           </div>
@@ -1961,7 +1963,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={1}
                     value={editForm.adults}
-                    onChange={(e) => setEditForm((p) => ({ ...p, adults: parseInt(e.target.value) || 1 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, adults: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
@@ -1971,7 +1973,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={0}
                     value={editForm.children}
-                    onChange={(e) => setEditForm((p) => ({ ...p, children: parseInt(e.target.value) || 0 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, children: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>
@@ -1981,7 +1983,7 @@ function EnquiryDetailPageContent() {
                     type="number"
                     min={0}
                     value={editForm.infants}
-                    onChange={(e) => setEditForm((p) => ({ ...p, infants: parseInt(e.target.value) || 0 }))}
+                    onChange={(e) => setEditForm((p) => ({ ...p, infants: (e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any }))}
                     className="h-9 text-xs bg-slate-50 border-slate-200"
                   />
                 </div>

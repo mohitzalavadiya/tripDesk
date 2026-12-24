@@ -28,30 +28,20 @@ export function ProfitabilityCard({ profitability }: ProfitabilityCardProps) {
 
   return (
     <Card className="border-border bg-card shadow-sm">
-      <CardHeader className="p-3.5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+      <CardHeader className="px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="space-y-0.5">
             <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-primary shrink-0" />
               <span>Agency Profitability & Financial Waterfall</span>
             </CardTitle>
-            <Badge
-              variant={grossProfit >= 0 ? "outline" : "destructive"}
-              className={`sm:hidden shrink-0 text-[10px] font-bold ${
-                grossProfit >= 0
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-medium"
-                  : ""
-              }`}
-            >
-              {profitMarginPercent}% Margin
-            </Badge>
+            <CardDescription className="text-xs">
+              Server-authoritative gross profit, margin yield, and liquid cash conversion.
+            </CardDescription>
           </div>
-          <CardDescription className="text-xs mt-0.5 leading-relaxed">
-            Server-authoritative gross profit, margin yield, and liquid cash conversion.
-          </CardDescription>
           <Badge
             variant={grossProfit >= 0 ? "outline" : "destructive"}
-            className={`hidden sm:inline-flex shrink-0 text-[11px] font-bold ${
+            className={`shrink-0 text-[10px] sm:text-[11px] font-bold ${
               grossProfit >= 0
                 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-medium"
                 : ""

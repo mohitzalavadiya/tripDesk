@@ -101,7 +101,7 @@ export default function AdminAnalyticsPage() {
                   <Icon className={`h-3.5 sm:h-4 w-3.5 sm:w-4 shrink-0 ${item.color}`} />
                 </div>
                 <p className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
-                  {loading ? "-" : item.val.toLocaleString()}
+                  {loading ? "-" : item.val.toLocaleString("en-IN")}
                 </p>
                 <p className="text-[9px] sm:text-[10px] text-slate-400 truncate">Across all tenants</p>
               </div>

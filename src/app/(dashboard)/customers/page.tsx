@@ -520,7 +520,7 @@ function CustomersPageContent() {
               </div>
 
               {/* Mobile Card List */}
-              <div className="block lg:hidden divide-y divide-slate-100">
+              <div className="block lg:hidden divide-y divide-slate-100 max-h-[420px] overflow-y-auto overscroll-contain">
                 {customers.map((c) => (
                   <div
                     key={c.id}

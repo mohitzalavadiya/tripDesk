@@ -166,17 +166,19 @@ need to add option for Hotel in trip
 Cancellation & Settlement architecture
 fix role feature
 check booking archive flow. data not refresh
-
 CRM Follow-ups & Callbacks UI
 Register New Customer UI
-check show key insted of value
-Add fix amout markup
-fix gst and amt issue
 fix number field
+Add fix amout markup
 Payment Terms & Milestone Schedule
+check show key insted of value
+give option to add invoice number
+
+fix gst and amt issue
 
 
 phase 3
+Flight tickets
 add change currency feature
 add photo option in quatation
 email and whatsapp send

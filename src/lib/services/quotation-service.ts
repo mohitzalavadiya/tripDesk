@@ -1524,9 +1524,9 @@ export const quotationService = {
       });
     }
 
-    // Auto-generate payment milestones (Standard 30% / 50% / 20%)
+    // Default: new quotations start with zero payment milestones unless explicitly requested.
     const milestonesToCreate: Array<Prisma.QuotationPaymentMilestoneCreateWithoutQuotationInput> = [];
-    if (options?.generatePaymentSchedule !== false && finalAmount > 0) {
+    if (options?.generatePaymentSchedule === true && finalAmount > 0) {
       const p1 = Math.round(finalAmount * 0.3);
       const p2 = Math.round(finalAmount * 0.5);
       const p3 = Math.max(0, finalAmount - p1 - p2);

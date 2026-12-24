@@ -321,7 +321,7 @@ function BookingDetailPageContent() {
 
     try {
       await bookingClient.updateBooking(bookingId, { status: newStatus });
-      toast.success(`Booking status updated to ${newStatus}.`);
+      toast.success(`Booking status updated to ${formatEnumLabel(newStatus)}.`);
       await fetchBooking(true);
     } catch (err: any) {
       toast.error(err?.message || "Failed to update booking status.");
@@ -1691,7 +1691,7 @@ function BookingDetailPageContent() {
               {events.length === 0 ? (
                 <p className="text-xs text-slate-400 italic">No operational events recorded yet.</p>
               ) : (
-                <div className="overflow-x-auto -mx-2 px-2">
+                <div className="max-h-[420px] overflow-y-auto overflow-x-auto -mx-2 px-2 overscroll-contain">
                   <div className="space-y-4 pt-1 min-w-[360px]">
                     {events.map((e, idx) => (
                       <div key={e.id} className="flex gap-3 text-xs">

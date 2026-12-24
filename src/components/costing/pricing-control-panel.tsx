@@ -166,7 +166,7 @@ export function PricingControlPanel({
                 disabled={isLocked}
                 min={0}
                 value={settings.markupValue}
-                onChange={(e) => onUpdateSettings({ markupValue: Number(e.target.value) || 0 })}
+                onChange={(e) => onUpdateSettings({ markupValue: (e.target.value === "" ? "" : Number(e.target.value)) as any })}
                 className="bg-white border-slate-200 h-9 text-xs font-semibold focus-visible:ring-indigo-500"
               />
               <span className="absolute right-3 top-2 text-xs font-bold text-slate-400">
@@ -224,7 +224,7 @@ export function PricingControlPanel({
               min={0}
               placeholder="0"
               value={settings.discountValue || ""}
-              onChange={(e) => onUpdateSettings({ discountValue: Number(e.target.value) || 0 })}
+              onChange={(e) => onUpdateSettings({ discountValue: (e.target.value === "" ? "" : Number(e.target.value)) as any })}
               className="bg-white border-slate-200 h-9 text-xs font-semibold"
             />
           </div>
@@ -303,7 +303,7 @@ export function PricingControlPanel({
                 disabled={isLocked}
                 min={0}
                 value={settings.manualSellingPrice || ""}
-                onChange={(e) => onUpdateSettings({ manualSellingPrice: Number(e.target.value) || 0 })}
+                onChange={(e) => onUpdateSettings({ manualSellingPrice: (e.target.value === "" ? "" : Number(e.target.value)) as any })}
                 className="bg-white border-amber-300 focus-visible:ring-amber-500 h-9 text-xs font-bold text-slate-900"
               />
             </div>
@@ -330,7 +330,7 @@ export function PricingControlPanel({
                   min={0}
                   max={100}
                   value={settings.lowMarginThreshold}
-                  onChange={(e) => onUpdateSettings({ lowMarginThreshold: Number(e.target.value) || 10 })}
+                  onChange={(e) => onUpdateSettings({ lowMarginThreshold: (e.target.value === "" ? "" : Number(e.target.value)) as any })}
                   className="w-12 h-6 text-center text-xs font-bold bg-white border border-slate-200 rounded"
                 />
                 <span className="text-slate-400 text-[10px]">%</span>

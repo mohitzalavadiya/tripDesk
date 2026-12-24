@@ -1,4 +1,5 @@
 import { pdfBrandingHelper } from "@/lib/services/pdf-branding-helper";
+import { formatEnumLabel } from "@/lib/utils/enum-formatters";
 import PDFDocument from "pdfkit";
 import "server-only";
 import { InvoiceWithDetails } from "./invoice-service";
@@ -290,14 +291,8 @@ export const invoicePdfService = {
         currentY += cardH + 18;
 
         // ═════════════════════════════════════════════════════════════════════
-        // 3. SERVICE ITEMIZATION TABLE
+        // 3. SERVICE ITEMIZATION TABLE (CONSOLIDATED TRIP PACKAGE ENTRY)
         // ═════════════════════════════════════════════════════════════════════
-        // Line items derivation (Activity excluded per architecture)
-        const quotationItems = (invoice.booking?.quotation?.items || []).filter(
-          (qi) => (qi as any).type !== "ACTIVITY" && (qi as any).sourceType !== "TRIP_ACTIVITY"
-        );
-        const invoiceItems = invoice.items || [];
-
         interface TableLineItem {
           index: number;
           name: string;
@@ -307,47 +302,22 @@ export const invoicePdfService = {
           amount: number;
         }
 
-        const itemsToRender: TableLineItem[] = [];
+        const consolidatedAmount = Number(
+          invoice.subtotal && Number(invoice.subtotal) > 0
+            ? invoice.subtotal
+            : invoice.totalAmount ?? invoice.booking?.totalAmount ?? 0
+        );
 
-        if (invoiceItems.length > 0) {
-          invoiceItems.forEach((item, idx) => {
-            itemsToRender.push({
-              index: idx + 1,
-              name: item.description,
-              description: null,
-              quantity: item.quantity,
-              rate: Number(item.rate),
-              amount: Number(item.amount),
-            });
-          });
-        } else if (quotationItems.length > 0) {
-          quotationItems.forEach((item, idx) => {
-            const qty = item.quantity || 1;
-            const amount = Number(item.totalPrice ?? (item.sellingPrice !== null && item.sellingPrice !== undefined ? Number(item.sellingPrice) : (Number(item.unitPrice || 0) * qty)));
-            const rate = Number(item.unitPrice) > 0 && Number(item.unitPrice) * qty === amount
-              ? Number(item.unitPrice)
-              : Math.round((amount / qty) * 100) / 100;
-            itemsToRender.push({
-              index: idx + 1,
-              name: item.name,
-              description: item.description,
-              quantity: qty,
-              rate,
-              amount,
-            });
-          });
-        } else {
-          // Authoritative Booking total as single package line item
-          const authoritativeTotal = Number(invoice.booking?.totalAmount ?? invoice.totalAmount ?? 0);
-          itemsToRender.push({
+        const itemsToRender: TableLineItem[] = [
+          {
             index: 1,
-            name: tripTitle,
-            description: "Complete Travel Package & Services",
+            name: `${tripTitle} – Complete Package`,
+            description: null,
             quantity: 1,
-            rate: authoritativeTotal,
-            amount: authoritativeTotal,
-          });
-        }
+            rate: consolidatedAmount,
+            amount: consolidatedAmount,
+          },
+        ];
 
         const colNumW = 28;
         const colQtyW = 45;
@@ -573,19 +543,19 @@ export const invoicePdfService = {
         );
 
         if (activePayments.length > 0) {
-          const pColDateW = 80;
-          const pColNumW = 100;
-          const pColMethodW = 85;
-          const pColRefW = 120;
+          const pColDateW = 72;
+          const pColNumW = 95;
+          const pColMethodW = 105;
+          const pColRefW = 128;
           const pColAmtW = contentWidth - (pColDateW + pColNumW + pColMethodW + pColRefW);
 
           const drawPaymentTableHeader = (yPos: number) => {
             doc.rect(margin, yPos, contentWidth, 20).fill("#F1F5F9");
             doc.fillColor(textMuted).fontSize(7.5).font("Helvetica-Bold");
-            doc.text("Date", margin + 8, yPos + 6, { width: pColDateW });
-            doc.text("Receipt / Payment #", margin + pColDateW + 8, yPos + 6, { width: pColNumW });
-            doc.text("Method", margin + pColDateW + pColNumW + 8, yPos + 6, { width: pColMethodW });
-            doc.text("Reference (Txn ID)", margin + pColDateW + pColNumW + pColMethodW + 8, yPos + 6, { width: pColRefW });
+            doc.text("Date", margin + 8, yPos + 6, { width: pColDateW - 8 });
+            doc.text("Receipt / Payment #", margin + pColDateW + 8, yPos + 6, { width: pColNumW - 8 });
+            doc.text("Method", margin + pColDateW + pColNumW + 8, yPos + 6, { width: pColMethodW - 8 });
+            doc.text("Reference (Txn ID)", margin + pColDateW + pColNumW + pColMethodW + 8, yPos + 6, { width: pColRefW - 8 });
             doc.text("Amount (INR)", margin + pColDateW + pColNumW + pColMethodW + pColRefW, yPos + 6, { width: pColAmtW - 8, align: "right" });
           };
 
@@ -600,27 +570,35 @@ export const invoicePdfService = {
 
           for (let pi = 0; pi < activePayments.length; pi++) {
             const pay = activePayments[pi];
-            if (ensureSpace(20)) {
+            const methodLabel = formatEnumLabel(pay.paymentMethod || "UPI");
+            const refText = pay.referenceNumber || "—";
+
+            doc.fontSize(8).font("Helvetica");
+            const methodH = doc.heightOfString(methodLabel, { width: pColMethodW - 10 });
+            const refH = doc.heightOfString(refText, { width: pColRefW - 10 });
+            const pRowH = Math.max(18, Math.ceil(Math.max(methodH, refH)) + 8);
+
+            if (ensureSpace(pRowH)) {
               // Continued on new page - repeat table header!
               drawPaymentTableHeader(currentY);
               currentY += 20;
             }
 
             const pBg = pi % 2 === 0 ? "#FFFFFF" : bgLight;
-            doc.rect(margin, currentY, contentWidth, 18).fillAndStroke(pBg, borderLight);
+            doc.rect(margin, currentY, contentWidth, pRowH).fillAndStroke(pBg, borderLight);
             doc.fillColor(textDark).fontSize(8).font("Helvetica");
 
             const payNum = pay.receiptNumber || pay.paymentNumber || "—";
-            doc.text(formatDate(pay.paymentDate), margin + 8, currentY + 5, { width: pColDateW });
-            doc.text(payNum, margin + pColDateW + 8, currentY + 5, { width: pColNumW });
-            doc.text(pay.paymentMethod || "UPI", margin + pColDateW + pColNumW + 8, currentY + 5, { width: pColMethodW });
-            doc.text(pay.referenceNumber || "—", margin + pColDateW + pColNumW + 8, currentY + 5, { width: pColRefW });
+            doc.text(formatDate(pay.paymentDate), margin + 8, currentY + 5, { width: pColDateW - 8 });
+            doc.text(payNum, margin + pColDateW + 8, currentY + 5, { width: pColNumW - 8 });
+            doc.text(methodLabel, margin + pColDateW + pColNumW + 8, currentY + 5, { width: pColMethodW - 10 });
+            doc.text(refText, margin + pColDateW + pColNumW + pColMethodW + 8, currentY + 5, { width: pColRefW - 10 });
             doc.fillColor(brandPrimary).font("Helvetica-Bold").text(formatINR(pay.amount), margin + pColDateW + pColNumW + pColMethodW + pColRefW, currentY + 5, {
               width: pColAmtW - 8,
               align: "right",
             });
 
-            currentY += 18;
+            currentY += pRowH;
           }
         }
 

@@ -442,7 +442,8 @@ model Agency {
   subscriptionPayments  SubscriptionPayment[]
   referrals             Referral[]
   invoices              Invoice[]
-  invoiceSequences      InvoiceSequence[]
+  invoicePrefix       String?
+  invoiceSequences    InvoiceSequence[]
   taxProfile            AgencyTaxProfile?
   userNotifications     UserNotification[]
   platformChatConversation PlatformChatConversation?
@@ -1463,13 +1464,15 @@ model InvoiceItem {
 // ═════════════════════════════════════════════════════════════════════
 
 model InvoiceSequence {
-  id         String   @id @default(cuid())
-  agencyId   String   @unique
-  lastNumber Int      @default(0)
-  updatedAt  DateTime @updatedAt
+  id            String   @id @default(cuid())
+  agencyId      String
+  financialYear String
+  lastNumber    Int      @default(0)
+  updatedAt     DateTime @updatedAt
 
-  agency     Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency        Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
 
+  @@unique([agencyId, financialYear])
   @@map("invoice_sequences")
 }
 

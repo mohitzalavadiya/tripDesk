@@ -293,7 +293,7 @@ async function runBatch4Matrix() {
       });
 
       // Verify Agency A invoice sequence lastNumber is exactly 2 (INV-0001 and INV-0002)
-      const seq = await prisma.invoiceSequence.findUnique({
+      const seq = await prisma.invoiceSequence.findFirst({
         where: { agencyId: agencyA.id },
       });
 

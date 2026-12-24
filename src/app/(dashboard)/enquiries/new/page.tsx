@@ -920,7 +920,7 @@ function NewEnquiryForm() {
                       min={1}
                       name="adults"
                       value={formik.values.adults}
-                      onChange={(e) => formik.setFieldValue("adults", parseInt(e.target.value) || 0)}
+                      onChange={(e) => formik.setFieldValue("adults", e.target.value)}
                       onBlur={formik.handleBlur}
                       className={`h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0 ${
                         getFieldError("adults")
@@ -941,7 +941,7 @@ function NewEnquiryForm() {
                       min={0}
                       name="children"
                       value={formik.values.children}
-                      onChange={(e) => formik.setFieldValue("children", parseInt(e.target.value) || 0)}
+                      onChange={(e) => formik.setFieldValue("children", e.target.value)}
                       onBlur={formik.handleBlur}
                       className="h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
                     />
@@ -953,7 +953,7 @@ function NewEnquiryForm() {
                       min={0}
                       name="infants"
                       value={formik.values.infants}
-                      onChange={(e) => formik.setFieldValue("infants", parseInt(e.target.value) || 0)}
+                      onChange={(e) => formik.setFieldValue("infants", e.target.value)}
                       onBlur={formik.handleBlur}
                       className="h-9 px-2 sm:px-3 bg-slate-50/50 border-slate-200 text-xs font-bold w-full min-w-0"
                     />

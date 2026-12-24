@@ -542,7 +542,8 @@ function ReportsPageContent() {
                       <span key={t}>{formatShortRupees(t)}</span>
                     ))}
                   </div>
-                  <div className="flex-1 h-full relative border-l border-b border-slate-100 min-w-0">
+                  <div className="flex-1 h-full relative border-l border-b border-slate-100 min-w-0 overflow-x-auto">
+                    <div className="relative h-full min-w-[420px] sm:min-w-0">
                     {hasNegativeProfit && (
                       <div
                         className="absolute left-0 right-0 border-t border-dashed border-slate-300 pointer-events-none"
@@ -550,20 +551,73 @@ function ReportsPageContent() {
                       />
                     )}
                     <div className="absolute inset-0 flex items-stretch justify-around px-0.5 sm:px-1 pt-4">
-                      {timeSeries.map((point) => {
+                      {timeSeries.map((point, idx) => {
                         const bH = maxAmount > 0 && point.bookingValue > 0 ? Math.max(3, (point.bookingValue / maxAmount) * 100) : 0;
                         const cH = maxAmount > 0 && point.collectedAmount > 0 ? Math.max(3, (point.collectedAmount / maxAmount) * 100) : 0;
                         const gp = canViewMargins ? (point.grossProfit ?? 0) : 0;
                         const isNegGp = gp < 0;
                         const pPosH = !isNegGp && gp > 0 && maxAmount > 0 ? Math.max(3, (gp / maxAmount) * 100) : 0;
                         const pNegH = isNegGp && minAbs > 0 ? Math.max(4, (Math.abs(gp) / minAbs) * 100) : 0;
+                        const tooltipAlignClass =
+                          idx === 0
+                            ? "left-0"
+                            : idx === timeSeries.length - 1
+                            ? "right-0"
+                            : "left-1/2 -translate-x-1/2";
 
                         return (
                           <div
                             key={point.label}
-                            className="relative flex flex-col items-center h-full group px-0.5 sm:px-1 flex-1 max-w-[55px] cursor-pointer"
-                            title={`${point.label} — Bookings: ${formatCurrency(point.bookingValue)} | Collected: ${formatCurrency(point.collectedAmount)}${canViewMargins ? ` | Profit: ${formatCurrency(gp)}` : ""}`}
+                            tabIndex={0}
+                            className="relative flex flex-col items-center h-full group px-0.5 sm:px-1 flex-1 max-w-[55px] cursor-pointer focus:outline-none"
                           >
+                            {/* Interactive Hover / Focus Tooltip */}
+                            <div
+                              className={`pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 transition-opacity duration-150 absolute bottom-full mb-2 ${tooltipAlignClass} z-30 w-48 rounded-lg border border-slate-200 bg-white/95 backdrop-blur-sm p-2.5 shadow-lg text-[11px]`}
+                            >
+                              <div className="font-bold text-slate-900 border-b border-slate-100 pb-1 mb-1.5">
+                                {point.label}
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="flex items-center gap-1.5 text-slate-600">
+                                    <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0" />
+                                    Revenue
+                                  </span>
+                                  <span className="font-semibold text-slate-900 tabular-nums">
+                                    {formatCurrency(point.bookingValue ?? 0)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="flex items-center gap-1.5 text-slate-600">
+                                    <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                                    Collections
+                                  </span>
+                                  <span className="font-semibold text-slate-900 tabular-nums">
+                                    {formatCurrency(point.collectedAmount ?? 0)}
+                                  </span>
+                                </div>
+                                {canViewMargins && (
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-1.5 text-slate-600">
+                                      <span
+                                        className={`h-2 w-2 rounded-full shrink-0 ${
+                                          isNegGp ? "bg-rose-500" : "bg-purple-500"
+                                        }`}
+                                      />
+                                      Profit
+                                    </span>
+                                    <span
+                                      className={`font-semibold tabular-nums ${
+                                        isNegGp ? "text-rose-600" : "text-slate-900"
+                                      }`}
+                                    >
+                                      {formatCurrency(gp)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                             <div className="flex-1 w-full flex flex-col">
                               <div
                                 className="flex items-end gap-0.5 sm:gap-1 w-full justify-center"
@@ -607,6 +661,7 @@ function ReportsPageContent() {
                           </div>
                         );
                       })}
+                    </div>
                     </div>
                   </div>
                 </div>
@@ -923,7 +978,7 @@ function ReportsPageContent() {
             {/* Top VIP Spenders Table */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Top VIP Customers by Lifetime Value (LTV)</h3>
-              <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+              <div className="overflow-x-auto max-h-[360px] overflow-y-auto overscroll-contain">
                 <table className="w-full text-xs text-left">
                   <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm shadow-2xs text-slate-600 uppercase font-bold border-b border-slate-200">
                     <tr>

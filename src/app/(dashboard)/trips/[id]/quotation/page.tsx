@@ -221,6 +221,7 @@ export default function TripQuotationEditorPage() {
     terms: "",
     privacyPolicy: "",
   });
+  const [markupType, setMarkupType] = React.useState<"PERCENTAGE" | "FIXED_AMOUNT">("PERCENTAGE");
   const [markupInput, setMarkupInput] = React.useState("0");
   const [discountInput, setDiscountInput] = React.useState("0");
   const [savingPolicies, setSavingPolicies] = React.useState(false);
@@ -388,7 +389,15 @@ export default function TripQuotationEditorPage() {
         terms: activeQuote.terms || "",
         privacyPolicy: activeQuote.privacyPolicy || "",
       });
-      setMarkupInput(String(Number(activeQuote.markupPercentage || 0)));
+      const pct = Number(activeQuote.markupPercentage || 0);
+      const amt = Number(activeQuote.markupAmount || 0);
+      if (pct === 0 && amt > 0) {
+        setMarkupType("FIXED_AMOUNT");
+        setMarkupInput(String(amt));
+      } else {
+        setMarkupType("PERCENTAGE");
+        setMarkupInput(String(pct));
+      }
       setDiscountInput(String(Number(activeQuote.discountPercentage || 0)));
     }
   }, [activeQuote, policySaveStatus]);
@@ -444,7 +453,7 @@ export default function TripQuotationEditorPage() {
         taxMode: activeQuote?.taxMode || TaxMode.EXCLUSIVE,
         gstTreatment: activeQuote?.gstTreatment || GstTreatment.INTRA_STATE,
         autoPopulateInclusions: true,
-        generatePaymentSchedule: true,
+        generatePaymentSchedule: false,
       });
 
       if (res.success && res.data) {
@@ -577,6 +586,7 @@ export default function TripQuotationEditorPage() {
   // Update Pricing & Tax Rules (Tax V1)
   const handleUpdatePricingRules = async (rules: {
     markupPercentage?: number;
+    markupAmount?: number;
     discountPercentage?: number;
     taxPercentage?: number;
     taxRate?: number;
@@ -850,7 +860,27 @@ export default function TripQuotationEditorPage() {
 
       if (currentSeq === scheduleSeqRef.current) {
         if (res.success && res.data) {
-          setQuotations((prev) => prev.map((q) => (q.id === activeQuote.id ? res.data! : q)));
+          const scheduleData = res.data as unknown as {
+            paymentTerms?: string | null;
+            milestones?: any[];
+            paymentMilestones?: any[];
+          };
+          const nextMilestones = scheduleData.milestones ?? scheduleData.paymentMilestones;
+          setQuotations((prev) =>
+            prev.map((q) =>
+              q.id === activeQuote.id
+                ? {
+                    ...q,
+                    ...(scheduleData.paymentTerms !== undefined
+                      ? { paymentTerms: scheduleData.paymentTerms }
+                      : {}),
+                    ...(nextMilestones !== undefined
+                      ? { paymentMilestones: nextMilestones }
+                      : {}),
+                  }
+                : q
+            )
+          );
           setScheduleSaveStatus("saved");
           setTimeout(() => {
             setScheduleSaveStatus((curr) => (curr === "saved" ? "idle" : curr));
@@ -873,6 +903,7 @@ export default function TripQuotationEditorPage() {
   }, [activeQuote, isReadOnly]);
 
   const triggerDebouncedScheduleSave = React.useCallback((terms: string, milestones: LocalMilestoneItem[]) => {
+    if (!activeQuote?.id) return;
     latestScheduleRef.current = { terms, milestones };
     setScheduleSaveStatus("unsaved");
 
@@ -1882,7 +1913,7 @@ export default function TripQuotationEditorPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {activeQuote.items
+                      {(activeQuote.items || [])
                         .filter((item) => item.type !== "ACTIVITY" && (item as any).sourceType !== "TRIP_ACTIVITY")
                         .map((item) => {
                         const rateSheetRate = Number(
@@ -2003,7 +2034,7 @@ export default function TripQuotationEditorPage() {
                   <label className="font-bold text-slate-700">Proposal Status</label>
                   <Select
                     disabled={isReadOnly || isHistoricalVersion || Boolean(activeQuote.bookings && activeQuote.bookings.length > 0)}
-                    value={activeQuote.status}
+                    value={activeQuote.status || QuotationStatus.DRAFT}
                     onValueChange={(val) => val && handleStatusChange(val as QuotationStatus)}
                   >
                     <SelectTrigger className="h-9 text-xs bg-slate-50 border-slate-200">
@@ -2035,24 +2066,58 @@ export default function TripQuotationEditorPage() {
                           <Input
                             type="number"
                             min={0}
-                            max={500}
+                            max={markupType === "PERCENTAGE" ? 500 : undefined}
                             disabled={updatingPricing || isReadOnly}
                             value={markupInput}
                             onChange={(e) => setMarkupInput(e.target.value)}
                             onBlur={() => {
-                              if (!isValidDecimal(markupInput, { min: 0, max: 500 })) {
-                                toast.error("Markup percentage must be a valid number between 0 and 500");
-                                setMarkupInput(String(activeQuote.markupPercentage || 0));
-                                return;
-                              }
-                              const val = Number(markupInput);
-                              if (val !== Number(activeQuote.markupPercentage)) {
-                                handleUpdatePricingRules({ markupPercentage: val });
+                              if (markupType === "PERCENTAGE") {
+                                if (!isValidDecimal(markupInput, { min: 0, max: 500 })) {
+                                  toast.error("Markup percentage must be a valid number between 0 and 500");
+                                  setMarkupInput(String(Number(activeQuote.markupPercentage || 0)));
+                                  return;
+                                }
+                                const val = Number(markupInput);
+                                if (val !== Number(activeQuote.markupPercentage)) {
+                                  handleUpdatePricingRules({ markupPercentage: val });
+                                }
+                              } else {
+                                if (!isValidDecimal(markupInput, { min: 0 })) {
+                                  toast.error("Fixed markup amount must be a valid non-negative number");
+                                  setMarkupInput(String(Number(activeQuote.markupAmount || 0)));
+                                  return;
+                                }
+                                const val = Number(markupInput);
+                                if (val !== Number(activeQuote.markupAmount) || Number(activeQuote.markupPercentage) !== 0) {
+                                  handleUpdatePricingRules({ markupPercentage: 0, markupAmount: val });
+                                }
                               }
                             }}
                             className="h-7 w-16 text-right text-xs bg-slate-50 font-bold"
                           />
-                          <span className="text-slate-500 font-bold">%</span>
+                          <Select
+                            disabled={updatingPricing || isReadOnly}
+                            value={markupType}
+                            onValueChange={(val) => {
+                              if (val === "PERCENTAGE") {
+                                setMarkupType("PERCENTAGE");
+                                setMarkupInput(String(Number(activeQuote.markupPercentage || 0)));
+                              } else if (val === "FIXED_AMOUNT") {
+                                setMarkupType("FIXED_AMOUNT");
+                                setMarkupInput(String(Number(activeQuote.markupAmount || 0)));
+                              }
+                            }}
+                          >
+                            <SelectTrigger className="h-7 w-14 px-2 text-xs bg-slate-50 border-slate-200 font-bold">
+                              <SelectValue>
+                                {(val) => (val === "FIXED_AMOUNT" ? "₹" : "%")}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent className="bg-white border-slate-200">
+                              <SelectItem value="PERCENTAGE">Percentage (%)</SelectItem>
+                              <SelectItem value="FIXED_AMOUNT">Fixed Amount (₹)</SelectItem>
+                            </SelectContent>
+                          </Select>
                           <strong className={`min-w-[70px] text-right ${Number(activeQuote.markupAmount) < 0 ? "text-rose-600 font-semibold" : "text-slate-900"}`}>
                             {Number(activeQuote.markupAmount) >= 0 ? `+${formatCurrency(Number(activeQuote.markupAmount))}` : formatCurrency(Number(activeQuote.markupAmount))}
                           </strong>
@@ -2547,7 +2612,7 @@ export default function TripQuotationEditorPage() {
                     <Button
                       size="sm"
                       onClick={handleManualScheduleSave}
-                      disabled={scheduleSaveStatus === "saving" || isReadOnly || isOver || isUnder}
+                      disabled={!activeQuote?.id || scheduleSaveStatus === "saving" || isReadOnly || isOver || isUnder}
                       className="h-8.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                     >
                       {scheduleSaveStatus === "saving" ? (
@@ -3018,7 +3083,7 @@ export default function TripQuotationEditorPage() {
                       type="number"
                       min={1}
                       value={itemQuantity}
-                      onChange={(e) => setItemQuantity(Number(e.target.value) || 1)}
+                      onChange={(e) => setItemQuantity((e.target.value === "" ? "" : Number(e.target.value)) as any)}
                       className="h-9 bg-slate-50/50 border-slate-200 text-xs"
                       required
                     />

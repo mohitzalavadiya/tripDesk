@@ -68,6 +68,10 @@ export default function RateSheetsPage() {
     );
   }
 
+  return <RateSheetsPageContent />;
+}
+
+function RateSheetsPageContent() {
   const router = useRouter();
   const { isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
 

@@ -2652,7 +2652,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={itemDayNumber}
-                      onChange={(e) => setItemDayNumber(parseInt(e.target.value) || 1)}
+                      onChange={(e) => setItemDayNumber((e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any)}
                       className="h-9 bg-slate-50/50 border-slate-200 text-xs"
                       required
                     />
@@ -2754,7 +2754,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={itemDayNumber}
-                      onChange={(e) => setItemDayNumber(parseInt(e.target.value) || 1)}
+                      onChange={(e) => setItemDayNumber((e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any)}
                       className="h-9 bg-slate-50/50 border-slate-200 text-xs"
                       required
                     />
@@ -3009,7 +3009,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={hotelFormRooms}
-                      onChange={(e) => handleHotelRoomsChange(parseInt(e.target.value) || 1)}
+                      onChange={(e) => handleHotelRoomsChange((e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any)}
                       className="h-7.5 bg-slate-50/50 border-slate-200 text-xs px-2 w-full min-w-0"
                       required
                     />
@@ -3250,7 +3250,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={hotelFormRooms}
-                      onChange={(e) => handleHotelRoomsChange(parseInt(e.target.value) || 1)}
+                      onChange={(e) => handleHotelRoomsChange((e.target.value === "" ? "" : parseInt(e.target.value, 10)) as any)}
                       className="h-7.5 bg-slate-50/50 border-slate-200 text-xs px-2 w-full min-w-0"
                       required
                     />
@@ -3404,7 +3404,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={vehicleFormCapacity}
-                      onChange={(e) => setVehicleFormCapacity(Number(e.target.value) || 1)}
+                      onChange={(e) => setVehicleFormCapacity((e.target.value === "" ? "" : Number(e.target.value)) as any)}
                       className="h-8.5 bg-slate-50/50 border-slate-200 text-xs"
                     />
                   </div>
@@ -3575,7 +3575,7 @@ export default function TripDetailPage() {
                       type="number"
                       min={1}
                       value={vehicleFormCapacity}
-                      onChange={(e) => setVehicleFormCapacity(Number(e.target.value) || 1)}
+                      onChange={(e) => setVehicleFormCapacity((e.target.value === "" ? "" : Number(e.target.value)) as any)}
                       className="h-8.5 bg-slate-50/50 border-slate-200 text-xs"
                     />
                   </div>

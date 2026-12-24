@@ -41,6 +41,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import "server-only";
 import { communicationService } from "./communication-service";
 import { evaluateRepeatCustomerStatus } from "./customer-service";
+import { syncFromEnquiryStatus } from "./lifecycle-sync-service";
 import { followUpService } from "./follow-up-service";
 import { internalNotificationService } from "./internal-notification-service";
 import { tripService } from "./trip-service";
@@ -802,15 +803,27 @@ export const enquiryService = {
       }
     }
 
-    const updated = await prisma.enquiry.update({
-      where: { id: enquiryId },
-      data: updateData,
-      include: {
-        customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
-        convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
-        convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
-        followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.enquiry.update({
+        where: { id: enquiryId },
+        data: updateData,
+        include: {
+          customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
+          convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
+          convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
+          followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
+        },
+      });
+
+      if (data.status) {
+        await syncFromEnquiryStatus(tx, {
+          agencyId,
+          enquiryId,
+          enquiryStatus: data.status,
+        });
+      }
+
+      return res;
     });
 
     // Detect changed fields and record audit history
@@ -1602,15 +1615,27 @@ export const enquiryService = {
       updateData.notes = `${existingNotes}[Stage changed to ${data.status}]: ${data.notes}`;
     }
 
-    const updated = await prisma.enquiry.update({
-      where: { id: enquiryId },
-      data: updateData,
-      include: {
-        customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
-        convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
-        convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
-        followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.enquiry.update({
+        where: { id: enquiryId },
+        data: updateData,
+        include: {
+          customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
+          convertedTrip: { select: { id: true, title: true, tripNumber: true, startDate: true, endDate: true, status: true } },
+          convertedQuotation: { select: { id: true, quotationNumber: true, version: true, finalAmount: true, status: true } },
+          followUps: { where: { archivedAt: null }, orderBy: { scheduledAt: "desc" } },
+        },
+      });
+
+      if (data.status) {
+        await syncFromEnquiryStatus(tx, {
+          agencyId,
+          enquiryId,
+          enquiryStatus: data.status,
+        });
+      }
+
+      return res;
     });
 
     if (actor?.userId || actor?.userName) {

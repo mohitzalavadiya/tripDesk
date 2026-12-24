@@ -222,9 +222,9 @@ export function CancelServiceDialog({
                 <div><span className="text-slate-500">Service:</span> {serviceLabel}</div>
                 {supplierName && <div><span className="text-slate-500">Supplier:</span> {supplierName}</div>}
                 {bookingRef && <div><span className="text-slate-500">Ref:</span> {bookingRef}</div>}
-                <div><span className="text-slate-500">Original Payable:</span> ₹{originalAmount.toLocaleString()}</div>
-                <div><span className="text-slate-500">Paid to Supplier:</span> ₹{paidAmount.toLocaleString()}</div>
-                <div><span className="text-slate-500">Outstanding:</span> ₹{outstandingAmount.toLocaleString()}</div>
+                <div><span className="text-slate-500">Original Payable:</span> ₹{originalAmount.toLocaleString("en-IN")}</div>
+                <div><span className="text-slate-500">Paid to Supplier:</span> ₹{paidAmount.toLocaleString("en-IN")}</div>
+                <div><span className="text-slate-500">Outstanding:</span> ₹{outstandingAmount.toLocaleString("en-IN")}</div>
               </div>
             </div>
 
@@ -477,7 +477,7 @@ export function CancelServiceDialog({
                       onChange={(e) => setWaiveUnpaidPayable(e.target.checked)}
                       className="rounded border-slate-300"
                     />
-                    Waive remaining unpaid supplier payable (₹{outstandingAmount.toLocaleString()})
+                    Waive remaining unpaid supplier payable (₹{outstandingAmount.toLocaleString("en-IN")})
                   </label>
                   {waiveUnpaidPayable && (
                     <Input
@@ -523,12 +523,12 @@ export function CancelServiceDialog({
             <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <div className="mb-1.5 font-semibold text-slate-900">5. Financial Review</div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
-                <div><span className="text-slate-500">Original supplier payment:</span> <span className="font-medium">₹{paidAmount.toLocaleString()}</span></div>
-                <div><span className="text-slate-500">Expected supplier refund:</span> <span className="font-medium">₹{expectedNum.toLocaleString()}</span></div>
-                <div><span className="text-slate-500">Cancellation penalty:</span> <span className="font-medium">₹{penaltyNum.toLocaleString()}</span></div>
-                <div><span className="text-slate-500">Refund received now:</span> <span className="font-medium text-emerald-700">₹{actualNum.toLocaleString()}</span></div>
-                <div><span className="text-slate-500">Refund pending:</span> <span className="font-medium text-amber-700">₹{Math.max(0, expectedNum - actualNum).toLocaleString()}</span></div>
-                <div><span className="text-slate-500">Customer refund approved:</span> <span className="font-medium">₹{custRefundNum.toLocaleString()}</span></div>
+                <div><span className="text-slate-500">Original supplier payment:</span> <span className="font-medium">₹{paidAmount.toLocaleString("en-IN")}</span></div>
+                <div><span className="text-slate-500">Expected supplier refund:</span> <span className="font-medium">₹{expectedNum.toLocaleString("en-IN")}</span></div>
+                <div><span className="text-slate-500">Cancellation penalty:</span> <span className="font-medium">₹{penaltyNum.toLocaleString("en-IN")}</span></div>
+                <div><span className="text-slate-500">Refund received now:</span> <span className="font-medium text-emerald-700">₹{actualNum.toLocaleString("en-IN")}</span></div>
+                <div><span className="text-slate-500">Refund pending:</span> <span className="font-medium text-amber-700">₹{Math.max(0, expectedNum - actualNum).toLocaleString("en-IN")}</span></div>
+                <div><span className="text-slate-500">Customer refund approved:</span> <span className="font-medium">₹{custRefundNum.toLocaleString("en-IN")}</span></div>
               </div>
               <p className="mt-2 text-[11px] font-medium text-rose-700">
                 Cancellation is permanent — cancelled bookings cannot be reinstated. Create a new booking if needed.
@@ -724,15 +724,15 @@ export function ServiceCancellationPanel({
                 <div className="mt-2 grid grid-cols-1 gap-2 text-slate-700 sm:grid-cols-3">
                   <div>
                     <span className="text-slate-500">Supplier Refund:</span>{" "}
-                    ₹{receivedSup.toLocaleString()} / ₹{expectedSup.toLocaleString()} ({supStatus})
+                    ₹{receivedSup.toLocaleString("en-IN")} / ₹{expectedSup.toLocaleString("en-IN")} ({supStatus})
                   </div>
                   <div>
                     <span className="text-slate-500">Penalty Retained:</span>{" "}
-                    ₹{Number(c.cancellationPenalty || 0).toLocaleString()}
+                    ₹{Number(c.cancellationPenalty || 0).toLocaleString("en-IN")}
                   </div>
                   <div>
                     <span className="text-slate-500">Customer Refund:</span>{" "}
-                    ₹{custPaid.toLocaleString()} / ₹{custApproved.toLocaleString()} ({c.customerRefundStatus})
+                    ₹{custPaid.toLocaleString("en-IN")} / ₹{custApproved.toLocaleString("en-IN")} ({c.customerRefundStatus})
                   </div>
                 </div>
               )}
@@ -1087,33 +1087,33 @@ export function BookingCancellationSettlementSection({
             <div className="grid grid-cols-2 gap-2 rounded-lg bg-white p-2.5 border border-slate-200/80 sm:grid-cols-3 md:grid-cols-6">
               <div>
                 <div className="text-[10px] text-slate-500">Original Payable</div>
-                <div className="font-semibold">₹{origPayable.toLocaleString()}</div>
+                <div className="font-semibold">₹{origPayable.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-slate-500">Original Paid</div>
-                <div className="font-semibold">₹{payablePaidAmount.toLocaleString()}</div>
+                <div className="font-semibold">₹{payablePaidAmount.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-slate-500">Expected Refund</div>
-                <div className="font-semibold">₹{expectedSup.toLocaleString()}</div>
+                <div className="font-semibold">₹{expectedSup.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-slate-500">Penalty</div>
-                <div className="font-semibold">₹{penalty.toLocaleString()}</div>
+                <div className="font-semibold">₹{penalty.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-slate-500">Actual Received</div>
-                <div className="font-semibold text-emerald-700">₹{receivedSup.toLocaleString()}</div>
+                <div className="font-semibold text-emerald-700">₹{receivedSup.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-slate-500">Remaining Expected</div>
-                <div className="font-semibold text-amber-700">₹{remainingSup.toLocaleString()}</div>
+                <div className="font-semibold text-amber-700">₹{remainingSup.toLocaleString("en-IN")}</div>
               </div>
               {totalCredit > 0 && (
                 <div className="col-span-2 sm:col-span-3 md:col-span-6 border-t border-slate-100 pt-1.5 text-[11px]">
                   <span className="text-slate-500">Supplier Credit:</span>{" "}
-                  <span className="font-semibold">₹{totalCredit.toLocaleString()}</span> received •{" "}
-                  <span className="font-semibold">₹{totalCreditApplied.toLocaleString()}</span> applied
+                  <span className="font-semibold">₹{totalCredit.toLocaleString("en-IN")}</span> received •{" "}
+                  <span className="font-semibold">₹{totalCreditApplied.toLocaleString("en-IN")}</span> applied
                 </div>
               )}
             </div>
@@ -1131,7 +1131,7 @@ export function BookingCancellationSettlementSection({
                     className="flex flex-wrap items-center justify-between gap-2 rounded bg-white px-2.5 py-1.5 border border-slate-200/70"
                   >
                     <span>
-                      <span className="font-semibold">₹{Number(r.amount).toLocaleString()}</span> ({r.method}) • Ref:{" "}
+                      <span className="font-semibold">₹{Number(r.amount).toLocaleString("en-IN")}</span> ({r.method}) • Ref:{" "}
                       <span className="font-mono">{r.referenceNumber}</span>
                     </span>
                     <span className="text-slate-500">
