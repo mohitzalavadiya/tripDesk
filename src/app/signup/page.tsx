@@ -8,7 +8,6 @@ import { useFormik } from "formik";
 import {
 AlertCircle,
 Building2,
-Clock,
 Compass,
 Eye,
 EyeOff,
@@ -156,22 +155,11 @@ function SignupFormContentInner() {
             <Compass className="h-6 w-6" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-            Start Your 7-Day Free Trial
+            Register Your Travel Agency
           </h1>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Register your travel agency and owner account in one simple step. Full access included — no upfront payment required.
+            Manage your travel business with Your Travel Desk.
           </p>
-        </div>
-
-        {/* 7-Day Trial Badge */}
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-3 text-xs text-amber-900">
-          <Clock className="h-5 w-5 text-amber-600 shrink-0" />
-          <div>
-            <p className="font-bold">Instant 7-Day Free Trial</p>
-            <p className="text-[11px] text-amber-800">
-              Explore quotations, itineraries, hotel rates, costing calculations, and customer management instantly.
-            </p>
-          </div>
         </div>
 
         {/* Error Feedback */}

@@ -8,6 +8,7 @@ ReadOnlyAccessError,
 import { prisma } from "@/lib/prisma";
 import { evaluateEffectiveSubscriptionState } from "@/lib/auth/subscription-state";
 import {
+AgencyStatus,
 Prisma,
 Subscription,
 SubscriptionPlan,
@@ -57,93 +58,37 @@ export const entitlementService = {
       throw new NoActiveSubscriptionError("Agency ID is required for entitlement resolution.");
     }
 
-    // Fetch authoritative latest subscription
+    const agency = await client.agency.findUnique({
+      where: { id: agencyId },
+      select: { status: true },
+    });
+
+    if (agency?.status === AgencyStatus.SUSPENDED) {
+      throw new ReadOnlyAccessError(
+        "Your agency workspace is currently suspended. Creating or modifying business records is restricted."
+      );
+    }
+
+    // Fetch latest subscription if present (historical compatibility)
     const sub = await client.subscription.findFirst({
       where: { agencyId },
       orderBy: { createdAt: "desc" },
       include: { plan: true },
     });
 
-    if (!sub) {
-      throw new NoActiveSubscriptionError(
-        `No subscription record found for agency ${agencyId}. Write operations are restricted.`
-      );
-    }
+    const periodStart = sub?.createdAt ?? new Date(0);
+    const periodEnd = sub?.subscriptionEnd ?? sub?.trialEnd ?? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
-    const evalState = evaluateEffectiveSubscriptionState({ subscription: sub }, now);
-
-    // Handling TRIAL Status
-    if (sub.status === SubscriptionStatus.TRIAL) {
-      if (evalState.diagnosticReason === "INVALID_OR_MISSING_TRIAL_END" || !sub.trialStart || !sub.trialEnd) {
-        throw new EntitlementConfigError("Trial subscription has invalid or missing trial dates.");
-      }
-
-      if (evalState.isExpired) {
-        throw new ReadOnlyAccessError(
-          "Your free trial has expired. Existing data is accessible in read-only mode. Upgrade your subscription to resume modifications."
-        );
-      }
-
-      // Locate target Professional plan for Trial entitlements
-      // Trial receives Professional entitlements even if Professional is currently marked isActive = false
-      const proPlan = await client.subscriptionPlan.findFirst({
-        where: { name: "Professional" },
-      });
-
-      if (!proPlan) {
-        throw new EntitlementConfigError(
-          "Target Professional subscription plan configuration was not found for trial entitlement resolution."
-        );
-      }
-
-      return {
-        agencyId,
-        subscription: sub,
-        effectivePlanId: proPlan.id,
-        effectivePlanName: proPlan.name,
-        status: SubscriptionStatus.TRIAL,
-        periodStart: sub.trialStart,
-        periodEnd: sub.trialEnd,
-        isTrial: true,
-      };
-    }
-
-    // Handling ACTIVE Status
-    if (sub.status === SubscriptionStatus.ACTIVE) {
-      if (evalState.diagnosticReason === "INVALID_OR_MISSING_SUBSCRIPTION_END" || !evalState.periodEnd) {
-        console.warn(`[entitlementService] Agency ${agencyId} ACTIVE subscription has invalid/missing subscriptionEnd; failing closed.`);
-        throw new ReadOnlyAccessError(
-          "Your subscription end date is missing or invalid. Existing data is accessible in read-only mode. Please contact support or renew your subscription."
-        );
-      }
-
-      if (evalState.isExpired) {
-        throw new ReadOnlyAccessError(
-          "Your active subscription period has expired. Existing data is accessible in read-only mode. Renew to resume modifications."
-        );
-      }
-
-      return {
-        agencyId,
-        subscription: sub,
-        effectivePlanId: sub.planId,
-        effectivePlanName: sub.plan.name,
-        status: SubscriptionStatus.ACTIVE,
-        periodStart: evalState.periodStart || sub.createdAt,
-        periodEnd: evalState.periodEnd,
-        isTrial: false,
-      };
-    }
-
-    // Handling EXPIRED or CANCELLED Status
-    if (sub.status === SubscriptionStatus.EXPIRED || sub.status === SubscriptionStatus.CANCELLED) {
-      throw new ReadOnlyAccessError(
-        `Subscription status is ${sub.status}. Existing data is accessible in read-only mode. Renew subscription to perform modifications.`
-      );
-    }
-
-    // Fallback security catch-all (Fail Closed)
-    throw new NoActiveSubscriptionError("Subscription is not in a valid active state for write operations.");
+    return {
+      agencyId,
+      subscription: sub as Subscription & { plan: SubscriptionPlan },
+      effectivePlanId: sub?.planId ?? "free-saas",
+      effectivePlanName: sub?.plan?.name ?? "Free",
+      status: SubscriptionStatus.ACTIVE,
+      periodStart,
+      periodEnd,
+      isTrial: false,
+    };
   },
 
   /**

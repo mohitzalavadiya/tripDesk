@@ -230,7 +230,7 @@ function LoginForm() {
           href="/signup"
           className="font-bold text-purple-600 hover:text-purple-700 inline-flex items-center gap-0.5"
         >
-          Start 7-Day Free Trial <ArrowRight className="h-3 w-3 inline" />
+          Create Agency Account <ArrowRight className="h-3 w-3 inline" />
         </Link>
       </div>
     </div>

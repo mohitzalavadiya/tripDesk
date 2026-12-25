@@ -7,7 +7,6 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { TableSkeleton } from "@/components/shared/loading-skeletons";
-import { QuotaExceededDialog } from "@/components/shared/quota-exceeded-dialog";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { ReadOnlyModeDialog } from "@/components/shared/read-only-mode-dialog";
 import { Button } from "@/components/ui/button";
@@ -146,7 +145,6 @@ function QuotationsPageContent() {
   const [error, setError] = React.useState<string | null>(null);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
-  const [showQuotaDialog, setShowQuotaDialog] = React.useState(false);
   const [showReadOnlyDialog, setShowReadOnlyDialog] = React.useState(false);
 
   const effectiveReadOnly = isReadOnly || subReadOnly;
@@ -157,15 +155,9 @@ function QuotationsPageContent() {
       return;
     }
     const decision = canCreate("QUOTATIONS");
-    if (!decision.allowed) {
-      if (decision.reason === "READ_ONLY_SUBSCRIPTION") {
-        setShowReadOnlyDialog(true);
-        return;
-      }
-      if (decision.reason === "QUOTA_EXCEEDED") {
-        setShowQuotaDialog(true);
-        return;
-      }
+    if (!decision.allowed && decision.reason === "READ_ONLY_SUBSCRIPTION") {
+      setShowReadOnlyDialog(true);
+      return;
     }
     router.push("/trips");
   };
@@ -676,15 +668,6 @@ function QuotationsPageContent() {
           actionName="Generating new quotations"
         />
 
-        {/* Quota Exceeded Dialog */}
-        <QuotaExceededDialog
-          open={showQuotaDialog}
-          onOpenChange={setShowQuotaDialog}
-          resourceName="Quotations"
-          currentUsage={overview?.usage?.QUOTATIONS?.currentUsage}
-          limit={overview?.usage?.QUOTATIONS?.limit}
-          planName={overview?.subscription?.plan?.name}
-        />
       </div>
     </div>
   );
