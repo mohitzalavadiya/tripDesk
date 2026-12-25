@@ -173,11 +173,21 @@ Add fix amout markup
 Payment Terms & Milestone Schedule
 check show key insted of value
 give option to add invoice number
+Hotel page not refresh after confirm
+remove 7 day agency tag in login page
+Remove my name from every UI like Record Customer Payment modal recevied by
 
+
+
+check active pipeline secnario -- Hold
+remove Pipeline Health & Deal Velocity section from dashboard -- Hold
+need to check Financial & Revenue Analytics -- Hold
 fix gst and amt issue
 
 
+
 phase 3
+change invoice format
 Flight tickets
 add change currency feature
 add photo option in quatation

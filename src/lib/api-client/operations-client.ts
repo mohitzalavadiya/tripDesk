@@ -54,7 +54,7 @@ ApiClientError,
 PaginatedResponse,
 SingleResponse,
 } from "./customer-client";
-import { CACHE_TTL, cachedFetchJson } from "./request-cache";
+import { CACHE_TTL, cachedFetchJson, invalidateApiCache } from "./request-cache";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   const json = await res.json().catch(() => ({}));
@@ -404,7 +404,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<HotelConfirmation>>(res);
+    const data = await handleResponse<SingleResponse<HotelConfirmation>>(res);
+    invalidateApiCache(["/api/operations"]);
+    return data;
   },
 
   async updateHotelConfirmation(
@@ -423,7 +425,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<HotelConfirmation>>(res);
+    const data = await handleResponse<SingleResponse<HotelConfirmation>>(res);
+    invalidateApiCache(["/api/operations"]);
+    return data;
   },
 
   /**
@@ -442,7 +446,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<VehicleDispatch>>(res);
+    const data = await handleResponse<SingleResponse<VehicleDispatch>>(res);
+    invalidateApiCache(["/api/operations"]);
+    return data;
   },
 
   async updateVehicleDispatch(
@@ -461,7 +467,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<VehicleDispatch>>(res);
+    const data = await handleResponse<SingleResponse<VehicleDispatch>>(res);
+    invalidateApiCache(["/api/operations"]);
+    return data;
   },
 
   /**

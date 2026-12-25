@@ -277,7 +277,7 @@ export function RecordPaymentDialog({
             <div className="space-y-1">
               <Label className="text-[11px] sm:text-xs font-semibold">Received By (Staff)</Label>
               <Input
-                placeholder="e.g. Mohit Zalavadiya"
+                placeholder="e.g. Agency Owner"
                 value={receivedBy}
                 onChange={(e) => setReceivedBy(e.target.value)}
                 className="text-xs h-8.5"
