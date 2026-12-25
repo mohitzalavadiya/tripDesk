@@ -5,7 +5,6 @@ import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/shared/loading-skeletons";
-import { QuotaExceededDialog } from "@/components/shared/quota-exceeded-dialog";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { ReadOnlyModeDialog } from "@/components/shared/read-only-mode-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -219,7 +218,6 @@ function TripsPageInner() {
   const [error, setError] = React.useState<string | null>(null);
   const [isReadOnly, setIsReadOnly] = React.useState(false);
   const [archivingId, setArchivingId] = React.useState<string | null>(null);
-  const [showQuotaDialog, setShowQuotaDialog] = React.useState(false);
   const [showReadOnlyDialog, setShowReadOnlyDialog] = React.useState(false);
 
   const effectiveReadOnly = isReadOnly || subReadOnly;
@@ -230,15 +228,9 @@ function TripsPageInner() {
       return;
     }
     const decision = canCreate("TRIPS");
-    if (!decision.allowed) {
-      if (decision.reason === "READ_ONLY_SUBSCRIPTION") {
-        setShowReadOnlyDialog(true);
-        return;
-      }
-      if (decision.reason === "QUOTA_EXCEEDED") {
-        setShowQuotaDialog(true);
-        return;
-      }
+    if (!decision.allowed && decision.reason === "READ_ONLY_SUBSCRIPTION") {
+      setShowReadOnlyDialog(true);
+      return;
     }
     router.push("/trips/new");
   };
@@ -698,15 +690,6 @@ function TripsPageInner() {
         actionName="Creating new trips"
       />
 
-      {/* Quota Exceeded Dialog */}
-      <QuotaExceededDialog
-        open={showQuotaDialog}
-        onOpenChange={setShowQuotaDialog}
-        resourceName="Trips"
-        currentUsage={overview?.usage?.TRIPS?.currentUsage}
-        limit={overview?.usage?.TRIPS?.limit}
-        planName={overview?.subscription?.plan?.name}
-      />
     </div>
   );
 }

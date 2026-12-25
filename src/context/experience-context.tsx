@@ -274,7 +274,7 @@ const initialCommunications: CustomerCommunicationRecord[] = [
     channel: "WhatsApp",
     summary: "Sent finalized travel vouchers & confirmed booking confirmation BK-2026-0001.",
     date: "2026-08-15 11:30 AM",
-    agentName: "Mohit (Operations Lead)",
+    agentName: "Operations Lead (Your Travel Desk)",
   },
   {
     id: "comm-2",
@@ -284,7 +284,7 @@ const initialCommunications: CustomerCommunicationRecord[] = [
     channel: "WhatsApp",
     summary: "Shared chauffeur Rajesh Kumar contact details and Cochin airport pickup schedule.",
     date: "2026-08-16 04:15 PM",
-    agentName: "Mohit (Operations Lead)",
+    agentName: "Operations Lead (Your Travel Desk)",
   },
   {
     id: "comm-3",

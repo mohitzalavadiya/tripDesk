@@ -9,8 +9,7 @@ DialogFooter,
 DialogHeader,
 DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowRight,CheckCircle2,ShieldAlert,Sparkles } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { CheckCircle2,ShieldAlert,Sparkles } from "lucide-react";
 
 export interface QuotaExceededDialogProps {
   open: boolean;
@@ -29,13 +28,6 @@ export function QuotaExceededDialog({
   limit = 20,
   planName = "Starter",
 }: QuotaExceededDialogProps) {
-  const router = useRouter();
-
-  const handleUpgrade = () => {
-    onOpenChange(false);
-    router.push("/subscription");
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md p-6 bg-white border border-slate-200 rounded-2xl shadow-xl gap-5">
@@ -93,16 +85,6 @@ export function QuotaExceededDialog({
             className="h-9 px-4 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 border-slate-200 text-slate-700 cursor-pointer"
           >
             Close
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleUpgrade}
-            className="h-9 px-4 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs gap-1.5 cursor-pointer"
-          >
-            <span>Upgrade Plan</span>
-            <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </DialogFooter>
       </DialogContent>

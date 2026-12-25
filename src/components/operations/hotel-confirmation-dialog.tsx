@@ -119,7 +119,7 @@ export function HotelConfirmationDialog({
         );
 
         toast.success(successMessage);
-        if (onSuccess) onSuccess();
+        if (onSuccess) await onSuccess();
         onClose();
       } catch (err: any) {
         toast.error(getErrorMessage(err, "Failed to update hotel confirmation. Please try again."));

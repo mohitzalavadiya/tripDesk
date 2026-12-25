@@ -5,7 +5,6 @@ import { useAuth } from "@/context/auth-context";
 import { formatEmbeddedEnums } from "@/lib/utils/enum-formatters";
 import { QuotationStatusBadge } from "@/app/(dashboard)/quotations/page";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { QuotaExceededDialog } from "@/components/shared/quota-exceeded-dialog";
 import { ReadOnlyBanner } from "@/components/shared/read-only-banner";
 import { ReadOnlyModeDialog } from "@/components/shared/read-only-mode-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -130,8 +129,6 @@ export default function TripQuotationEditorPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [localReadOnly, setLocalReadOnly] = React.useState(false);
   const [showReadOnlyDialog, setShowReadOnlyDialog] = React.useState(false);
-  const [showQuotaDialog, setShowQuotaDialog] = React.useState(false);
-  const [quotaEntityType, setQuotaEntityType] = React.useState<"QUOTATION" | "BOOKING">("QUOTATION");
   const [generating, setGenerating] = React.useState(false);
   const [forkingVersion, setForkingVersion] = React.useState(false);
   const [updatingPricing, setUpdatingPricing] = React.useState(false);
@@ -433,11 +430,6 @@ export default function TripQuotationEditorPage() {
       setShowReadOnlyDialog(true);
       return;
     }
-    if (!activeQuote && !canCreate("QUOTATIONS").allowed) {
-      setQuotaEntityType("QUOTATION");
-      setShowQuotaDialog(true);
-      return;
-    }
     if (isReadOnly) {
       toast.error("Modifications are restricted in read-only mode.");
       return;
@@ -481,11 +473,6 @@ export default function TripQuotationEditorPage() {
       setShowReadOnlyDialog(true);
       return;
     }
-    if (!canCreate("QUOTATIONS").allowed) {
-      setQuotaEntityType("QUOTATION");
-      setShowQuotaDialog(true);
-      return;
-    }
     if (!activeQuote || isReadOnly) return;
     try {
       setForkingVersion(true);
@@ -512,11 +499,6 @@ export default function TripQuotationEditorPage() {
   const handleConvertToBooking = () => {
     if (isCentralReadOnly) {
       setShowReadOnlyDialog(true);
-      return;
-    }
-    if (!canCreate("BOOKINGS").allowed) {
-      setQuotaEntityType("BOOKING");
-      setShowQuotaDialog(true);
       return;
     }
     if (!activeQuote) return;
@@ -3339,13 +3321,6 @@ export default function TripQuotationEditorPage() {
           onOpenChange={setShowReadOnlyDialog}
           reason={readOnlyReason}
           actionName="Editing or generating quotation proposals"
-        />
-
-        {/* Quota Exceeded Dialog */}
-        <QuotaExceededDialog
-          open={showQuotaDialog}
-          onOpenChange={setShowQuotaDialog}
-          resourceName={quotaEntityType === "QUOTATION" ? "Quotations" : "Bookings"}
         />
 
         {/* Package Option Configuration Dialog */}
