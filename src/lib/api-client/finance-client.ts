@@ -200,7 +200,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<SupplierPayable>>(res);
+    const result = await handleResponse<SingleResponse<SupplierPayable>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -215,7 +217,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<SupplierPayable>>(res);
+    const result = await handleResponse<SingleResponse<SupplierPayable>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -227,7 +231,9 @@ export const financeClient = {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
     });
-    return handleResponse<SingleResponse<{ success: boolean }>>(res);
+    const result = await handleResponse<SingleResponse<{ success: boolean }>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -301,7 +307,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<OperationalExpense>>(res);
+    const result = await handleResponse<SingleResponse<OperationalExpense>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -316,7 +324,9 @@ export const financeClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return handleResponse<SingleResponse<OperationalExpense>>(res);
+    const result = await handleResponse<SingleResponse<OperationalExpense>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -327,7 +337,9 @@ export const financeClient = {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
     });
-    return handleResponse<SingleResponse<OperationalExpense>>(res);
+    const result = await handleResponse<SingleResponse<OperationalExpense>>(res);
+    invalidateApiCache(["/api/finance", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**

@@ -13,12 +13,14 @@ const MAX_CACHE_ENTRIES = 300;
 const responseCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 let activeCacheScope: string | null = null;
+let cacheVersion = 0;
 
 export function setApiCacheScope(scope: string | null) {
   if (activeCacheScope !== scope) {
     responseCache.clear();
     inFlightRequests.clear();
     activeCacheScope = scope;
+    cacheVersion++;
   }
 }
 
@@ -36,13 +38,20 @@ function pruneExpired(now: number) {
 }
 
 export function invalidateApiCache(prefixes?: string[]) {
+  cacheVersion++;
   if (!prefixes || prefixes.length === 0) {
     responseCache.clear();
+    inFlightRequests.clear();
     return;
   }
   for (const key of Array.from(responseCache.keys())) {
     if (prefixes.some((p) => key.startsWith(p))) {
       responseCache.delete(key);
+    }
+  }
+  for (const key of Array.from(inFlightRequests.keys())) {
+    if (prefixes.some((p) => key.startsWith(p))) {
+      inFlightRequests.delete(key);
     }
   }
 }
@@ -70,10 +79,11 @@ export async function cachedFetchJson<T>(
     return existingInFlight as Promise<T>;
   }
 
+  const startVersion = cacheVersion;
   const promise = options
     .fetcher()
     .then((data) => {
-      if (ttlMs > 0) {
+      if (ttlMs > 0 && startVersion === cacheVersion) {
         pruneExpired(Date.now());
         responseCache.set(url, {
           data,
@@ -83,7 +93,9 @@ export async function cachedFetchJson<T>(
       return data;
     })
     .finally(() => {
-      inFlightRequests.delete(url);
+      if (inFlightRequests.get(url) === promise) {
+        inFlightRequests.delete(url);
+      }
     });
 
   inFlightRequests.set(url, promise);

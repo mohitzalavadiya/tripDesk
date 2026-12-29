@@ -1527,7 +1527,7 @@ function EnquiryDetailPageContent() {
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 sm:p-5 space-y-3 sm:space-y-4">
+                  <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 max-h-[460px] overflow-y-auto pr-1">
                     {enquiry.followUps.map((f) => {
                       const isCompleted = f.status === FollowUpStatus.COMPLETED;
                       const isPast = new Date(f.scheduledAt) < new Date() && !isCompleted;

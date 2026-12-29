@@ -337,7 +337,9 @@ export const operationsClient = {
       body: JSON.stringify(input),
     });
 
-    return handleResponse<SingleResponse<OperationDetailWithRelations>>(res);
+    const data = await handleResponse<SingleResponse<OperationDetailWithRelations>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   /**
@@ -353,7 +355,9 @@ export const operationsClient = {
       body: JSON.stringify(input),
     });
 
-    return handleResponse<SingleResponse<TripOperation>>(res);
+    const data = await handleResponse<SingleResponse<TripOperation>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   /**
@@ -405,7 +409,7 @@ export const operationsClient = {
     );
 
     const data = await handleResponse<SingleResponse<HotelConfirmation>>(res);
-    invalidateApiCache(["/api/operations"]);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
     return data;
   },
 
@@ -426,7 +430,7 @@ export const operationsClient = {
     );
 
     const data = await handleResponse<SingleResponse<HotelConfirmation>>(res);
-    invalidateApiCache(["/api/operations"]);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
     return data;
   },
 
@@ -447,7 +451,7 @@ export const operationsClient = {
     );
 
     const data = await handleResponse<SingleResponse<VehicleDispatch>>(res);
-    invalidateApiCache(["/api/operations"]);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
     return data;
   },
 
@@ -468,7 +472,7 @@ export const operationsClient = {
     );
 
     const data = await handleResponse<SingleResponse<VehicleDispatch>>(res);
-    invalidateApiCache(["/api/operations"]);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
     return data;
   },
 
@@ -521,7 +525,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<ActivityConfirmation>>(res);
+    const data = await handleResponse<SingleResponse<ActivityConfirmation>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   async updateActivityConfirmation(
@@ -540,7 +546,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<ActivityConfirmation>>(res);
+    const data = await handleResponse<SingleResponse<ActivityConfirmation>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   /**
@@ -625,7 +633,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<OperationalIssue>>(res);
+    const data = await handleResponse<SingleResponse<OperationalIssue>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   async updateIssue(
@@ -644,7 +654,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<OperationalIssue>>(res);
+    const data = await handleResponse<SingleResponse<OperationalIssue>>(res);
+    invalidateApiCache(["/api/operations", "/api/dashboard"]);
+    return data;
   },
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -754,7 +766,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<OperationEvent>>(res);
+    const data = await handleResponse<SingleResponse<OperationEvent>>(res);
+    invalidateApiCache(["/api/operations", "/api/finance", "/api/dashboard"]);
+    return data;
   },
 
   async finalizeOperation(
@@ -770,7 +784,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<OperationEvent>>(res);
+    const data = await handleResponse<SingleResponse<OperationEvent>>(res);
+    invalidateApiCache(["/api/operations", "/api/bookings", "/api/finance", "/api/dashboard"]);
+    return data;
   },
 
   async reopenOperation(
@@ -786,7 +802,9 @@ export const operationsClient = {
       }
     );
 
-    return handleResponse<SingleResponse<OperationEvent>>(res);
+    const data = await handleResponse<SingleResponse<OperationEvent>>(res);
+    invalidateApiCache(["/api/operations", "/api/bookings", "/api/finance", "/api/dashboard"]);
+    return data;
   },
 
   getClosureSummaryPdfUrl(operationId: string): string {

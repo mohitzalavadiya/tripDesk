@@ -2410,7 +2410,9 @@ export const enquiryService = {
     const interactionNotes = notesWithIdempotency || null;
 
     return await prisma.$transaction(async (tx) => {
-      // 3. Mark existing follow-up as completed if requested
+      let interaction: EnquiryFollowUp;
+
+      // 3. Mark existing follow-up as completed if requested (do NOT create a duplicate row)
       if (targetFollowUpId && pendingTask) {
         const cleanExistingNotes = stripIdempotencyMarker(pendingTask.notes);
         const combinedNotes = [cleanExistingNotes, notesWithIdempotency].filter(Boolean).join("\n---\n");
@@ -2435,22 +2437,26 @@ export const enquiryService = {
         if (updateResult.count === 0) {
           throw new ConflictError("Follow-up task could not be completed. It may have already been completed or modified by another request.");
         }
-      }
 
-      // 4. Create completed interaction log record
-      const interaction = await tx.enquiryFollowUp.create({
-        data: {
-          agencyId,
-          enquiryId,
-          type: interactionType,
-          status: FollowUpStatus.COMPLETED,
-          scheduledAt: interactionDate,
-          completedAt: interactionDate,
-          completedBy: userId || null,
-          outcome: data.outcome,
-          notes: interactionNotes,
-        },
-      });
+        interaction = await tx.enquiryFollowUp.findUniqueOrThrow({
+          where: { id: targetFollowUpId },
+        });
+      } else {
+        // 4. Standalone interaction log: create completed interaction record
+        interaction = await tx.enquiryFollowUp.create({
+          data: {
+            agencyId,
+            enquiryId,
+            type: interactionType,
+            status: FollowUpStatus.COMPLETED,
+            scheduledAt: interactionDate,
+            completedAt: interactionDate,
+            completedBy: userId || null,
+            outcome: data.outcome,
+            notes: interactionNotes,
+          },
+        });
+      }
 
       // 5. Optionally schedule next follow-up (supporting canonical aliases)
       const targetNextAt = data.nextFollowUpAt || data.nextScheduledAt;

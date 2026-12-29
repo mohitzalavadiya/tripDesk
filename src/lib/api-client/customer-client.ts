@@ -4,6 +4,7 @@ CreateCustomerInput,
 CustomerQueryParams,
 UpdateCustomerInput,
 } from "@/lib/validation/customer-schema";
+import { invalidateApiCache } from "./request-cache";
 import { Customer } from "@prisma/client";
 
 export interface PaginatedResponse<T> {
@@ -198,7 +199,9 @@ export const customerClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<Customer>>(res);
+    const result = await handleResponse<SingleResponse<Customer>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -212,7 +215,9 @@ export const customerClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<SingleResponse<{ message: string; customer: Customer }>>(res);
+    const result = await handleResponse<SingleResponse<{ message: string; customer: Customer }>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**

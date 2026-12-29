@@ -127,7 +127,9 @@ export const paymentClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<PaymentWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<PaymentWithRelations>>(res);
+    invalidateApiCache(["/api/payments", "/api/finance", "/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -139,6 +141,8 @@ export const paymentClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<{ success: boolean; message: string }>(res);
+    const result = await handleResponse<{ success: boolean; message: string }>(res);
+    invalidateApiCache(["/api/payments", "/api/finance", "/api/bookings", "/api/dashboard"]);
+    return result;
   },
 };
