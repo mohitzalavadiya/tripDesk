@@ -31,6 +31,8 @@ export interface MetaOAuthConfig {
   redirectUri: string;
   apiVersion: string;
   signingSecret: string;
+  /** Optional Facebook Login for Business Configuration ID (`META_LOGIN_CONFIG_ID`). */
+  configId?: string;
 }
 
 export function getMetaOAuthConfig(env: NodeJS.ProcessEnv = process.env): MetaOAuthConfig {
@@ -62,12 +64,15 @@ export function getMetaOAuthConfig(env: NodeJS.ProcessEnv = process.env): MetaOA
     throw new Error("META_APP_SECRET is invalid or too short.");
   }
 
+  const configId = env.META_LOGIN_CONFIG_ID?.trim() || undefined;
+
   return {
     appId,
     appSecret,
     redirectUri: parsed.toString(),
     apiVersion: resolveMetaGraphApiVersion(env.META_GRAPH_API_VERSION),
     signingSecret,
+    ...(configId ? { configId } : {}),
   };
 }
 
@@ -77,7 +82,17 @@ export function buildMetaOAuthDialogUrl(config: MetaOAuthConfig, stateToken: str
   url.searchParams.set("redirect_uri", config.redirectUri);
   url.searchParams.set("state", stateToken);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", META_LEAD_ADS_SCOPES.join(","));
+
+  const configId = config.configId?.trim();
+  if (configId) {
+    // Facebook Login for Business uses a server-side Configuration ID instead of `scope`
+    url.searchParams.set("config_id", configId);
+    url.searchParams.set("override_default_response_type", "true");
+  } else {
+    // Standard Facebook Login fallback
+    url.searchParams.set("scope", META_LEAD_ADS_SCOPES.join(","));
+  }
+
   return url.toString();
 }
 

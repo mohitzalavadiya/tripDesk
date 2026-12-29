@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   buildMetaOAuthDialogUrl,
   createMetaOAuthStateToken,
+  getMetaOAuthConfig,
   hashOAuthStateNonce,
   META_LEAD_ADS_SCOPES,
   verifyMetaOAuthStateToken,
@@ -119,6 +120,9 @@ function run() {
   assert.equal(dialogUrl.pathname, "/v27.0/dialog/oauth");
   assert.equal(dialogUrl.searchParams.get("response_type"), "code");
   assert.equal(dialogUrl.searchParams.get("state"), token);
+  assert.equal(dialogUrl.searchParams.get("scope"), META_LEAD_ADS_SCOPES.join(","));
+  assert.equal(dialogUrl.searchParams.get("config_id"), null);
+  assert.equal(dialogUrl.searchParams.get("override_default_response_type"), null);
 
   // 9. Nonce hashing is deterministic, non-reversible hex, and distinct per nonce
   const hashA1 = hashOAuthStateNonce("nonce_alpha");
@@ -129,7 +133,58 @@ function run() {
   assert.match(hashA1, /^[0-9a-f]{64}$/);
   assert.ok(!hashA1.includes("nonce_alpha"));
 
-  console.log("META_OAUTH_STATE_TESTS: PASS (9/9 groups)");
+  // 10. Facebook Login for Business mode uses config_id + override_default_response_type and omits scope
+  const businessUrl = new URL(
+    buildMetaOAuthDialogUrl(
+      {
+        appId: "2731591114004345",
+        appSecret: secret,
+        redirectUri: "https://staging.yourtraveldesk.in/api/integrations/meta/oauth/callback",
+        apiVersion: "v27.0",
+        signingSecret: secret,
+        configId: "2161154761181208",
+      },
+      token
+    )
+  );
+  assert.equal(businessUrl.origin, "https://www.facebook.com");
+  assert.equal(businessUrl.pathname, "/v27.0/dialog/oauth");
+  assert.equal(businessUrl.searchParams.get("client_id"), "2731591114004345");
+  assert.equal(
+    businessUrl.searchParams.get("redirect_uri"),
+    "https://staging.yourtraveldesk.in/api/integrations/meta/oauth/callback"
+  );
+  assert.equal(businessUrl.searchParams.get("state"), token);
+  assert.equal(businessUrl.searchParams.get("response_type"), "code");
+  assert.equal(businessUrl.searchParams.get("config_id"), "2161154761181208");
+  assert.equal(businessUrl.searchParams.get("override_default_response_type"), "true");
+  assert.equal(businessUrl.searchParams.get("scope"), null);
+
+  // 11. getMetaOAuthConfig trims META_LOGIN_CONFIG_ID and omits it when blank
+  const parsedWithConfigId = getMetaOAuthConfig({
+    META_APP_ID: "2731591114004345",
+    META_APP_SECRET: secret,
+    META_OAUTH_REDIRECT_URI: "https://staging.yourtraveldesk.in/api/integrations/meta/oauth/callback",
+    META_GRAPH_API_VERSION: "v27.0",
+    META_LOGIN_CONFIG_ID: "  2161154761181208  ",
+  });
+  assert.equal(parsedWithConfigId.configId, "2161154761181208");
+
+  const parsedWithoutConfigId = getMetaOAuthConfig({
+    META_APP_ID: "2731591114004345",
+    META_APP_SECRET: secret,
+    META_OAUTH_REDIRECT_URI: "https://staging.yourtraveldesk.in/api/integrations/meta/oauth/callback",
+    META_LOGIN_CONFIG_ID: "   ",
+  });
+  assert.equal(parsedWithoutConfigId.configId, undefined);
+
+  // 12. Missing required configuration fails closed
+  assert.throws(
+    () => getMetaOAuthConfig({ META_LOGIN_CONFIG_ID: "2161154761181208" }),
+    /not configured/i
+  );
+
+  console.log("META_OAUTH_STATE_TESTS: PASS (12/12 groups)");
 }
 
 run();
