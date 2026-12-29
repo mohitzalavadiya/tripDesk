@@ -1,3 +1,4 @@
+import { invalidateApiCache } from "./request-cache";
 import {
   CreatePaymentMilestoneInput,
   GeneratePaymentScheduleInput,
@@ -469,7 +470,9 @@ export const quotationClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<QuotationWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<QuotationWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -481,7 +484,9 @@ export const quotationClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<{ success: boolean; message: string }>(res);
+    const result = await handleResponse<{ success: boolean; message: string }>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**

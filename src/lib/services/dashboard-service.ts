@@ -116,11 +116,20 @@ export interface FunnelStageItem {
   dropOffPercent: number;
 }
 
+export interface SalesOverviewMetrics {
+  totalEnquiries: number;
+  quotationsShared: number;
+  confirmedBookings: number;
+  bookingValue: number;
+  activePipelineValue: number;
+}
+
 export interface SalesFunnelAnalytics {
   stages: FunnelStageItem[];
   overallConversionRate: number;
   totalPipelineValue: number;
   wonBookingsValue: number;
+  salesOverview: SalesOverviewMetrics;
 }
 
 export interface RevenueTimeSeriesPoint {
@@ -774,6 +783,10 @@ export const dashboardService = {
       acceptedBudget,
       confirmedBookings,
       confirmedBookingValue,
+      quotationsSharedCount,
+      salesConfirmedBookingsCount,
+      salesConfirmedBookingValue,
+      activePipelineAgg,
     ] = await Promise.all([
       // 1. Total Enquiries created
       prisma.enquiry.count({
@@ -870,6 +883,42 @@ export const dashboardService = {
         },
         _sum: { totalAmount: true },
       }),
+      // Sales Overview: Quotations genuinely shared with customers (requires sharedAt timestamp, excludes drafts)
+      prisma.quotation.count({
+        where: {
+          agencyId,
+          archivedAt: null,
+          status: { not: QuotationStatus.DRAFT },
+          sharedAt: { gte: start, lte: end },
+        },
+      }),
+      // Sales Overview: Distinct successfully confirmed bookings (excludes DRAFT and CANCELLED)
+      prisma.booking.count({
+        where: {
+          agencyId,
+          archivedAt: null,
+          bookingDate: { gte: start, lte: end },
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
+        },
+      }),
+      prisma.booking.aggregate({
+        where: {
+          agencyId,
+          archivedAt: null,
+          bookingDate: { gte: start, lte: end },
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
+        },
+        _sum: { totalAmount: true },
+      }),
+      // Sales Overview: Active, non-converted enquiry pipeline value
+      prisma.enquiry.aggregate({
+        where: {
+          agencyId,
+          archivedAt: null,
+          status: { notIn: [EnquiryStatus.CONVERTED, EnquiryStatus.LOST, EnquiryStatus.CANCELLED] },
+        },
+        _sum: { budget: true },
+      }),
     ]);
 
     const stageCounts = [
@@ -908,6 +957,13 @@ export const dashboardService = {
       overallConversionRate: safeDivision(confirmedBookings, enquiriesTotal),
       totalPipelineValue: Number(enquiriesBudget._sum.budget || 0),
       wonBookingsValue: Number(confirmedBookingValue._sum.totalAmount || 0),
+      salesOverview: {
+        totalEnquiries: enquiriesTotal,
+        quotationsShared: quotationsSharedCount,
+        confirmedBookings: salesConfirmedBookingsCount,
+        bookingValue: Number(salesConfirmedBookingValue._sum.totalAmount || 0),
+        activePipelineValue: Number(activePipelineAgg._sum.budget || 0),
+      },
     };
   },
 
@@ -1440,7 +1496,7 @@ export const dashboardService = {
         where: {
           agencyId,
           archivedAt: null,
-          status: { in: [EnquiryStatus.NEW, EnquiryStatus.CONTACTED] },
+          status: EnquiryStatus.NEW,
           followUps: { none: { status: FollowUpStatus.PENDING, archivedAt: null } },
         },
       }),

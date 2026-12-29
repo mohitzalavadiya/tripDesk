@@ -273,12 +273,18 @@ export const bookingClient = {
       body: JSON.stringify(data || {}),
     });
 
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<BookingWithRelations>>(res);
+    invalidateApiCache([
+      "/api/bookings",
+      "/api/quotations",
+      "/api/trips",
+      "/api/enquiries",
+      "/api/dashboard",
+      "/api/finance",
+      "/api/operations",
+    ]);
+    return result;
   },
-
-  /**
-   * Update booking fields (status, financial total, notes, dates)
-   */
   async updateBooking(
     id: string,
     data: UpdateBookingInput
@@ -289,7 +295,16 @@ export const bookingClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<BookingWithRelations>>(res);
+    invalidateApiCache([
+      "/api/bookings",
+      "/api/trips",
+      "/api/enquiries",
+      "/api/dashboard",
+      "/api/finance",
+      "/api/operations",
+    ]);
+    return result;
   },
 
   /**
@@ -305,7 +320,16 @@ export const bookingClient = {
       body: JSON.stringify({ reason }),
     });
 
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<BookingWithRelations>>(res);
+    invalidateApiCache([
+      "/api/bookings",
+      "/api/trips",
+      "/api/enquiries",
+      "/api/dashboard",
+      "/api/finance",
+      "/api/operations",
+    ]);
+    return result;
   },
 
   /**
@@ -319,7 +343,9 @@ export const bookingClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<SingleResponse<BookingWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<BookingWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/operations", "/api/trips"]);
+    return result;
   },
 
   /**
@@ -331,7 +357,9 @@ export const bookingClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<{ success: boolean; message: string }>(res);
+    const result = await handleResponse<{ success: boolean; message: string }>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard", "/api/finance", "/api/operations"]);
+    return result;
   },
 };
 

@@ -442,7 +442,7 @@ function SignupFormContentInner() {
                 <span>Creating Workspace & Account...</span>
               </>
             ) : (
-              <span>Create Agency & Start 7-Day Trial</span>
+              <span>Create Agency</span>
             )}
           </Button>
         </form>

@@ -1,13 +1,11 @@
 "use client";
 
-import { CommunicationHealthCard } from "@/components/dashboard/communication-health-card";
 import { CrmActionSummary } from "@/components/dashboard/crm-action-summary";
 import { DateRangeFilter } from "@/components/dashboard/date-range-filter";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { PipelineHealthCard } from "@/components/dashboard/pipeline-health-card";
 import { ReceivablesPayablesCard } from "@/components/dashboard/receivables-payables-card";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
-import { SalesFunnelCard } from "@/components/dashboard/sales-funnel-card";
 import { TodaysFollowUpsCard } from "@/components/dashboard/todays-follow-ups-card";
 import { TopDestinationsCustomersCard } from "@/components/dashboard/top-destinations-customers-card";
 import { UpcomingTripsList } from "@/components/dashboard/upcoming-trips-list";
@@ -364,16 +362,14 @@ export default function DashboardPage() {
           onRetryCrm={() => fetchCrmData()}
         />
 
-        {/* 4. Balanced Analytics Bento: Revenue + Velocity Strip (2 cols) | Conversion Funnel (1 col) */}
-        <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
-          <div className="xl:col-span-2 min-w-0 flex flex-col gap-4">
-            <RevenueChart analytics={data?.revenueTrend} loading={loading} />
-            <PipelineHealthCard summary={data?.summary} funnel={data?.funnel} loading={loading} />
-          </div>
+        {/* 4. Full-Width Financial & Revenue Trajectory */}
+        <div className="w-full min-w-0">
+          <RevenueChart analytics={data?.revenueTrend} loading={loading} />
+        </div>
 
-          <div className="xl:col-span-1 min-w-0">
-            <SalesFunnelCard funnel={data?.funnel} loading={loading} />
-          </div>
+        {/* 4b. Full-Width Pipeline Health & Deal Velocity */}
+        <div className="w-full min-w-0">
+          <PipelineHealthCard summary={data?.summary} funnel={data?.funnel} loading={loading} />
         </div>
 
         {/* 5. Operational Radar & Follow-Up Obligations (Equal-height Bento) */}
@@ -394,21 +390,13 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 6. Business Intelligence & Communication Channels (Balanced 3-Col Bento) */}
-        <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
-          <div className="xl:col-span-2 min-w-0">
-            <TopDestinationsCustomersCard
-              destinations={data?.destinations}
-              customers={data?.customers}
-              loading={loading}
-            />
-          </div>
-          <div className="xl:col-span-1 min-w-0">
-            <CommunicationHealthCard
-              communication={data?.summary.communication}
-              loading={loading}
-            />
-          </div>
+        {/* 6. Business Intelligence (Full-Width Balanced Layout) */}
+        <div className="w-full min-w-0">
+          <TopDestinationsCustomersCard
+            destinations={data?.destinations}
+            customers={data?.customers}
+            loading={loading}
+          />
         </div>
 
         {/* 7. Detailed Receivables & Supplier Payables Ledger */}

@@ -1,3 +1,4 @@
+import { invalidateApiCache } from "./request-cache";
 import { TripWithRelations } from "@/lib/services/trip-service";
 import {
 CreateTripInput,
@@ -84,7 +85,9 @@ export const tripClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<Trip>>(res);
+    const result = await handleResponse<SingleResponse<Trip>>(res);
+    invalidateApiCache(["/api/bookings", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -97,7 +100,9 @@ export const tripClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<Trip>>(res);
+    const result = await handleResponse<SingleResponse<Trip>>(res);
+    invalidateApiCache(["/api/bookings", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -109,6 +114,8 @@ export const tripClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<SingleResponse<{ message: string; trip: Trip }>>(res);
+    const result = await handleResponse<SingleResponse<{ message: string; trip: Trip }>>(res);
+    invalidateApiCache(["/api/bookings", "/api/operations", "/api/dashboard"]);
+    return result;
   },
 };

@@ -176,9 +176,12 @@ give option to add invoice number
 Hotel page not refresh after confirm
 remove 7 day agency tag in login page
 Remove my name from every UI like Record Customer Payment modal recevied by
+add scroll CRM Follow-Up Tasks (9)
 
-
-
+latest show on top in Tabular Financial Breakdown
+after cancel vehical when we add new then its not showing in oprations
+change fin year april to marchHold
+need to check show 2 time followup details --Hold
 check active pipeline secnario -- Hold
 remove Pipeline Health & Deal Velocity section from dashboard -- Hold
 need to check Financial & Revenue Analytics -- Hold
@@ -188,6 +191,7 @@ fix gst and amt issue
 
 phase 3
 change invoice format
+internation trip
 Flight tickets
 add change currency feature
 add photo option in quatation

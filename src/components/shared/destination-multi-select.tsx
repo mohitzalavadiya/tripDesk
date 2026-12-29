@@ -259,11 +259,12 @@ export function DestinationMultiSelect({
                 const selectionIndex = isSelected ? value.indexOf(d.id) + 1 : null;
 
                 return (
-                  <div
+                  <button
                     key={d.id}
+                    type="button"
                     onClick={() => toggleDestination(d.id)}
                     className={cn(
-                      "flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer select-none transition-colors",
+                      "w-full text-left flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer select-none transition-colors focus:outline-none focus:bg-slate-100",
                       isSelected
                         ? "bg-indigo-50/70 text-indigo-950 font-semibold"
                         : "hover:bg-slate-50 text-slate-700"
@@ -301,7 +302,7 @@ export function DestinationMultiSelect({
                         #{selectionIndex}
                       </span>
                     )}
-                  </div>
+                  </button>
                 );
               })
             )}
