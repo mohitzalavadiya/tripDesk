@@ -1,0 +1,50 @@
+name: Meta Lead Ads Processing (Staging)
+
+# NOTE: GitHub Actions scheduled workflows run only from the repository's default branch.
+# This workflow will begin running automatically on the 5-minute cron schedule only after
+# it is merged into the default branch. Until then, use workflow_dispatch from GitHub UI
+# after setting the META_STAGING_CRON_SECRET repository secret.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: meta-lead-ads-processing-staging
+  cancel-in-progress: false
+
+jobs:
+  process-pending-leads:
+    name: Process Pending Meta Lead Events (Staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Trigger staging Meta Lead Ads worker
+        env:
+          META_STAGING_CRON_SECRET: ${{ secrets.META_STAGING_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${META_STAGING_CRON_SECRET}" ]; then
+            echo "ERROR: META_STAGING_CRON_SECRET secret is not configured." >&2
+            exit 1
+          fi
+
+          http_status=$(curl \
+            --silent \
+            --show-error \
+            --output /tmp/meta-process-response.json \
+            --write-out "%{http_code}" \
+            --max-time 60 \
+            --request POST \
+            --header "Authorization: Bearer ${META_STAGING_CRON_SECRET}" \
+            "https://staging.yourtraveldesk.in/api/integrations/meta/process")
+
+          echo "Meta worker HTTP status: ${http_status}"
+          if [ "${http_status}" -lt 200 ] || [ "${http_status}" -ge 300 ]; then
+            echo "ERROR: Meta lead processing request failed with HTTP ${http_status}." >&2
+            exit 1
+          fi

@@ -67,12 +67,24 @@ interface MetaRecentImport {
   importedAt: string;
 }
 
+interface MetaFailedEvent {
+  id: string;
+  leadgenId: string;
+  pageId: string;
+  formId: string | null;
+  attemptCount: number;
+  lastError: string | null;
+  receivedAt: string;
+  updatedAt: string;
+}
+
 interface MetaStatusPayload {
   connected: boolean;
   integration: IntegrationSummary | null;
   pages: ConnectedPageSummary[];
   stats?: MetaOperationalStats;
   recentImports?: MetaRecentImport[];
+  failedEvents?: MetaFailedEvent[];
 }
 
 interface MetaLeadAdsCardProps {
@@ -422,6 +434,43 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
                     timeStyle: "short",
                   })}
                 </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Failed Events (sanitized diagnostics only; no raw payloads or personal lead data) */}
+      {status?.failedEvents && status.failedEvents.length > 0 && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+              Recent Failed Events ({status.failedEvents.length})
+            </span>
+            <span className="text-[10px] text-rose-500">Sanitized diagnostics</span>
+          </div>
+          <div className="divide-y divide-rose-200/70">
+            {status.failedEvents.map((ev) => (
+              <div key={ev.id} className="py-2 space-y-1 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] text-slate-700">
+                    Lead #{ev.leadgenId}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="text-[10px] border-rose-200 text-rose-700">
+                      {ev.attemptCount} {ev.attemptCount === 1 ? "attempt" : "attempts"}
+                    </Badge>
+                    <span className="text-slate-400 text-[10px]">
+                      {new Date(ev.updatedAt).toLocaleString("en-IN", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-rose-800 leading-snug">
+                  {ev.lastError || "Lead processing failed permanently."}
+                </p>
               </div>
             ))}
           </div>

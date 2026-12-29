@@ -39,12 +39,7 @@ function isAuthorizedCronRequest(request: Request): boolean {
   return false;
 }
 
-/**
- * POST /api/integrations/meta/process
- * Internal scheduled worker endpoint secured by timing-safe `CRON_SECRET`.
- * Claims and processes pending Meta Lead Ads webhook events in bounded batches.
- */
-export async function POST(request: NextRequest) {
+async function handleProcessRequest(request: NextRequest) {
   try {
     if (!isAuthorizedCronRequest(request)) {
       return NextResponse.json(
@@ -68,4 +63,21 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return handleApiError(error);
   }
+}
+
+/**
+ * GET /api/integrations/meta/process
+ * Supports Vercel Cron and GET-based schedulers using the exact same CRON_SECRET guard.
+ */
+export async function GET(request: NextRequest) {
+  return handleProcessRequest(request);
+}
+
+/**
+ * POST /api/integrations/meta/process
+ * Internal scheduled worker endpoint (GitHub Actions / external cron / manual invocation)
+ * secured by timing-safe `CRON_SECRET`.
+ */
+export async function POST(request: NextRequest) {
+  return handleProcessRequest(request);
 }

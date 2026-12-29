@@ -66,6 +66,17 @@ export interface SanitizedMetaRecentImport {
   importedAt: Date;
 }
 
+export interface SanitizedMetaFailedEvent {
+  id: string;
+  leadgenId: string;
+  pageId: string;
+  formId: string | null;
+  attemptCount: number;
+  lastError: string | null;
+  receivedAt: Date;
+  updatedAt: Date;
+}
+
 export interface SanitizedMetaIntegrationStatus {
   connected: boolean;
   integration: {
@@ -84,6 +95,7 @@ export interface SanitizedMetaIntegrationStatus {
   pages: SanitizedMetaConnectedPage[];
   stats: SanitizedMetaOperationalStats;
   recentImports: SanitizedMetaRecentImport[];
+  failedEvents: SanitizedMetaFailedEvent[];
 }
 
 export const metaIntegrationService = {
@@ -141,38 +153,59 @@ export const metaIntegrationService = {
       },
     });
 
-    const [pendingEventsCount, failedEventsCount, lastWebhook, lastImport, recentImports] =
-      await Promise.all([
-        prisma.metaLeadEvent.count({
-          where: { agencyId, status: { in: ["PENDING", "PROCESSING"] } },
-        }),
-        prisma.metaLeadEvent.count({
-          where: { agencyId, status: "FAILED" },
-        }),
-        prisma.metaLeadEvent.findFirst({
-          where: { agencyId },
-          orderBy: { receivedAt: "desc" },
-          select: { receivedAt: true },
-        }),
-        prisma.metaLeadImport.findFirst({
-          where: { agencyId },
-          orderBy: { importedAt: "desc" },
-          select: { importedAt: true },
-        }),
-        prisma.metaLeadImport.findMany({
-          where: { agencyId },
-          orderBy: { importedAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            platform: true,
-            campaignName: true,
-            adName: true,
-            enquiryId: true,
-            importedAt: true,
-          },
-        }),
-      ]);
+    const [
+      pendingEventsCount,
+      failedEventsCount,
+      lastWebhook,
+      lastImport,
+      recentImports,
+      failedEvents,
+    ] = await Promise.all([
+      prisma.metaLeadEvent.count({
+        where: { agencyId, status: { in: ["PENDING", "PROCESSING"] } },
+      }),
+      prisma.metaLeadEvent.count({
+        where: { agencyId, status: "FAILED" },
+      }),
+      prisma.metaLeadEvent.findFirst({
+        where: { agencyId },
+        orderBy: { receivedAt: "desc" },
+        select: { receivedAt: true },
+      }),
+      prisma.metaLeadImport.findFirst({
+        where: { agencyId },
+        orderBy: { importedAt: "desc" },
+        select: { importedAt: true },
+      }),
+      prisma.metaLeadImport.findMany({
+        where: { agencyId },
+        orderBy: { importedAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          platform: true,
+          campaignName: true,
+          adName: true,
+          enquiryId: true,
+          importedAt: true,
+        },
+      }),
+      prisma.metaLeadEvent.findMany({
+        where: { agencyId, status: "FAILED" },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          leadgenId: true,
+          pageId: true,
+          formId: true,
+          attemptCount: true,
+          lastError: true,
+          receivedAt: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
 
     const stats: SanitizedMetaOperationalStats = {
       lastWebhookReceivedAt: lastWebhook?.receivedAt ?? null,
@@ -182,7 +215,7 @@ export const metaIntegrationService = {
     };
 
     if (!integration) {
-      return { connected: false, integration: null, pages: [], stats, recentImports };
+      return { connected: false, integration: null, pages: [], stats, recentImports, failedEvents };
     }
 
     const { connectedPages, ...summary } = integration;
@@ -192,6 +225,7 @@ export const metaIntegrationService = {
       pages: connectedPages,
       stats,
       recentImports,
+      failedEvents,
     };
   },
 
