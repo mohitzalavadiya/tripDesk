@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { createMetaGraphClient } from "@/lib/meta/meta-graph-client";
 import {
   calculateMetaRetryDelayMs,
@@ -460,17 +461,44 @@ export const metaLeadIngestionService = {
       }
 
       const shouldRetry = classified.retryable && event.attemptCount < META_LEAD_MAX_ATTEMPTS;
+      const nextRetryAt = shouldRetry
+        ? new Date(now.getTime() + calculateMetaRetryDelayMs(event.attemptCount))
+        : null;
 
       await prisma.metaLeadEvent.update({
         where: { id: event.id },
         data: {
           status: shouldRetry ? MetaLeadEventStatus.PENDING : MetaLeadEventStatus.FAILED,
-          nextRetryAt: shouldRetry
-            ? new Date(now.getTime() + calculateMetaRetryDelayMs(event.attemptCount))
-            : null,
+          nextRetryAt,
           lastError: classified.sanitizedMessage,
         },
       });
+
+      const logContext = {
+        agencyId: event.agencyId ?? undefined,
+        entityType: "META_LEAD_EVENT",
+        entityId: event.id,
+        leadgenId: event.leadgenId,
+        pageId: event.pageId,
+        formId: event.formId ?? undefined,
+        attemptCount: event.attemptCount,
+        maxAttempts: META_LEAD_MAX_ATTEMPTS,
+        retryable: classified.retryable,
+        markIntegrationExpired: classified.markIntegrationExpired,
+      };
+
+      if (shouldRetry) {
+        logger.warn("Meta lead event scheduled for retry", {
+          ...logContext,
+          nextRetryAt: nextRetryAt?.toISOString(),
+          reason: classified.sanitizedMessage,
+        });
+      } else {
+        logger.error("Meta lead event permanently failed", {
+          ...logContext,
+          reason: classified.sanitizedMessage,
+        });
+      }
 
       return shouldRetry ? "retried" : "failed";
     }
