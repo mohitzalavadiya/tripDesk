@@ -387,6 +387,7 @@ export async function updateSession(
     pathname === "/api/subscription/plans" || // Public subscription plans catalog
     pathname === "/api/team/invitations/verify" || // Public invitation token verification
     pathname === "/api/team/invitations/accept" || // Public invitation onboarding acceptance
+    pathname === "/api/integrations/meta/process" || // CRON_SECRET-authenticated Meta lead worker
     pathname.startsWith("/api/webhooks/"); // Webhook endpoints
 
   // Handle unauthenticated requests
