@@ -178,6 +178,9 @@ remove 7 day agency tag in login page
 Remove my name from every UI like Record Customer Payment modal recevied by
 add scroll CRM Follow-Up Tasks (9)
 
+
+Meta Lead Ads Integration
+
 latest show on top in Tabular Financial Breakdown
 after cancel vehical when we add new then its not showing in oprations
 change fin year april to marchHold
@@ -209,3 +212,66 @@ email and whatsapp send
 - Ask only when necessary: major business decisions, security trade-offs, database changes or deployment authorization.
 
 Fast, senior-level execution, 
+
+
+
+1. Stage 0 – Existing SaaS architecture audit
+   Start here
+   Inspect the current repository and understand:
+   - Enquiry and Customer models.
+   - Existing source tracking.
+   - Agency isolation and authentication.
+   - Role-based permissions.
+   - Follow-up and notification workflows.
+   - Existing background job and queue infrastructure.
+   - Existing API patterns and deployment configuration.
+   Deliverable: Architecture report, integration design, database impact and risk assessment. No code changes.
+2. Stage 1 – Meta application setup
+   - Register Meta Developer account.
+   - Create Your Travel Desk application.
+   - Configure Facebook Login / OAuth.
+   - Configure Webhooks.
+   - Configure application URLs and privacy policy.
+   - Create development and testing environments.
+   Deliverable: Meta application and development credentials.
+3. Stage 2 – Secure connection system
+   
+   Develop:
+   - Connect Meta account.
+   - OAuth callback.
+   - Discover accessible Pages.
+   - Select Pages.
+   - Store encrypted tokens.
+   - Disconnect and reconnect.
+   - Check connection health.
+   Deliverable: An agency can connect its own Meta account securely.
+4. Stage 3 – Lead receiving engine
+   
+   Develop:
+   - Meta webhook verification.
+   - Webhook signature validation.
+   - Page subscription.
+   - Lead retrieval.
+   - Background processing.
+   - Duplicate prevention.
+   - Retry and failure handling.
+   Deliverable: Test leads reach our backend automatically.
+5. Stage 4 – CRM integration
+   
+   Develop:
+   - Customer matching.
+   - Automatic enquiry creation.
+   - Campaign and form source information.
+   - Custom question and answer storage.
+   - Staff assignment.
+   - Follow-up creation.
+   - Notifications.
+   Deliverable: Imported leads appear in the existing CRM workflow.
+6. Stage 5 – Production readiness
+   - Meta App Review.
+   - Tech Provider verification where applicable.
+   - Business Verification.
+   - Data handling compliance.
+   - Multi-agency security testing.
+   - Production webhook testing.
+   - Monitoring and recovery tests.
