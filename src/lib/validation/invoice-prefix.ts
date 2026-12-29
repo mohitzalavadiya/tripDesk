@@ -1,6 +1,27 @@
 export const MAX_INVOICE_PREFIX_LENGTH = 20;
 export const DEFAULT_INVOICE_PREFIX = "INV";
 
+export function isLegacyDefaultInvoiceTerms(terms?: string | null): boolean {
+  const trimmed = terms?.trim();
+  if (!trimmed) return true;
+  return (
+    trimmed.includes("3. CHEQUE : Cheques should be drawn in favour of Dolphin Tours and Travels.") &&
+    (trimmed.includes("5. Subject to MUMBAI Jurisdiction Only.") ||
+      trimmed.includes("5. Subject to Gujarat Jurisdiction Only."))
+  );
+}
+
+export function buildDefaultInvoiceTerms(agencyName?: string | null): string {
+  const payee = agencyName?.trim() || "the Agency";
+  return [
+    "1. All Amount in INR Only",
+    "2. CASH : Payment is to be made directly to the office.",
+    `3. CHEQUE : Cheques should be drawn in favour of ${payee}.`,
+    "4. RECEIPTS : Official receipts duly signed will be considered valid.",
+    "5. Subject to GUJARAT Jurisdiction Only.",
+  ].join("\n");
+}
+
 export interface PrefixValidationResult {
   valid: boolean;
   normalized: string | null;
@@ -98,6 +119,10 @@ export function formatInvoiceNumber(
   financialYear: string,
   sequenceNumber: number
 ): string {
-  const activePrefix = prefix?.trim() || DEFAULT_INVOICE_PREFIX;
-  return `${activePrefix}-${financialYear}-${String(sequenceNumber).padStart(4, "0")}`;
+  const paddedSeq = String(sequenceNumber).padStart(4, "0");
+  const trimmed = prefix?.trim();
+  if (!trimmed) {
+    return `${DEFAULT_INVOICE_PREFIX}-${paddedSeq}`;
+  }
+  return `${trimmed}-${financialYear}-${paddedSeq}`;
 }

@@ -1041,6 +1041,7 @@ export const invoiceService = {
                 id: true,
                 quotationNumber: true,
                 title: true,
+                terms: true,
                 items: {
                   where: { isOptional: false },
                   orderBy: { sortOrder: "asc" },
@@ -1060,7 +1061,30 @@ export const invoiceService = {
           },
         },
         agency: {
-          select: { id: true, name: true, email: true, phone: true, address: true, logo: true },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            address: true,
+            logo: true,
+            bankName: true,
+            accountHolderName: true,
+            accountNumber: true,
+            ifscCode: true,
+            bankBranch: true,
+            defaultInvoiceTerms: true,
+            taxProfile: {
+              select: {
+                isGstRegistered: true,
+                gstin: true,
+                legalBusinessName: true,
+                registeredAddress: true,
+                state: true,
+                stateCode: true,
+              },
+            },
+          },
         },
       },
     });

@@ -1,3 +1,4 @@
+import { invalidateApiCache } from "./request-cache";
 import {
   AssignLeadInput,
   CheckDuplicateEnquiryQuery,
@@ -198,7 +199,9 @@ export const enquiryClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    invalidateApiCache(["/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -214,7 +217,9 @@ export const enquiryClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -226,7 +231,9 @@ export const enquiryClient = {
       headers: { "Content-Type": "application/json" },
     });
 
-    return handleResponse<{ success: boolean; message: string }>(res);
+    const result = await handleResponse<{ success: boolean; message: string }>(res);
+    invalidateApiCache(["/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -242,7 +249,9 @@ export const enquiryClient = {
       body: JSON.stringify(data || {}),
     });
 
-    return handleResponse<SingleResponse<{ tripId: string; enquiry: EnquiryWithRelations }>>(res);
+    const result = await handleResponse<SingleResponse<{ tripId: string; enquiry: EnquiryWithRelations }>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -361,7 +370,9 @@ export const enquiryClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**
@@ -377,7 +388,9 @@ export const enquiryClient = {
       body: JSON.stringify(data),
     });
 
-    return handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    const result = await handleResponse<SingleResponse<EnquiryWithRelations>>(res);
+    invalidateApiCache(["/api/bookings", "/api/dashboard"]);
+    return result;
   },
 
   /**

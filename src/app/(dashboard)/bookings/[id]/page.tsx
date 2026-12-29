@@ -1,5 +1,7 @@
 "use client";
 
+import { invalidateApiCache } from "@/lib/api-client/request-cache";
+
 import {
 BookingStatusBadge,
 PaymentStatusBadge,
@@ -222,6 +224,7 @@ function BookingDetailPageContent() {
       // Hidden /invoices page UI route: keep workflow inside Booking Dossier
       // const inv = json.data || json;
       // router.push(`/invoices/${inv.id}`);
+      invalidateApiCache(["/api/bookings", "/api/invoices", "/api/finance", "/api/dashboard"]);
       toast.success("Invoice generated successfully.");
       await fetchBooking(true);
     } catch (err: any) {
@@ -248,6 +251,7 @@ function BookingDetailPageContent() {
           if (!res.ok) {
             throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
           }
+          invalidateApiCache(["/api/bookings", "/api/invoices", "/api/finance", "/api/dashboard"]);
           toast.success("Invoice regenerated successfully with latest booking values.");
           setConfirmAction(null);
           await fetchBooking(true);
@@ -687,6 +691,7 @@ function BookingDetailPageContent() {
                                       if (!res.ok) {
                                         throw new Error(json.error?.message || json.message || "Failed to regenerate invoice.");
                                       }
+                                      invalidateApiCache(["/api/bookings", "/api/invoices", "/api/finance", "/api/dashboard"]);
                                       toast.success("Invoice regenerated successfully with latest booking values.");
                                       setConfirmAction(null);
                                       await fetchBooking(true);

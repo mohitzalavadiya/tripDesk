@@ -24,6 +24,14 @@ export function InvoiceSettingsCard({ isOwner, isReadOnly = false }: InvoiceSett
   const [financialYear, setFinancialYear] = useState(() => getIndianFinancialYear());
   const [nextNumber, setNextNumber] = useState(1);
 
+  const [bankName, setBankName] = useState("");
+  const [accountHolderName, setAccountHolderName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [ifscCode, setIfscCode] = useState("");
+  const [bankBranch, setBankBranch] = useState("");
+  const [defaultInvoiceTerms, setDefaultInvoiceTerms] = useState("");
+  const [savingBilling, setSavingBilling] = useState(false);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -35,6 +43,12 @@ export function InvoiceSettingsCard({ isOwner, isReadOnly = false }: InvoiceSett
           setPrefixInput(json.data.prefix ?? "");
           setFinancialYear(json.data.financialYear || getIndianFinancialYear());
           setNextNumber(json.data.nextNumber ?? 1);
+          setBankName(json.data.bankName ?? "");
+          setAccountHolderName(json.data.accountHolderName ?? "");
+          setAccountNumber(json.data.accountNumber ?? "");
+          setIfscCode(json.data.ifscCode ?? "");
+          setBankBranch(json.data.bankBranch ?? "");
+          setDefaultInvoiceTerms(json.data.defaultInvoiceTerms ?? "");
         }
       } catch {
         // Ignore silent load error
@@ -192,6 +206,127 @@ export function InvoiceSettingsCard({ isOwner, isReadOnly = false }: InvoiceSett
             <p className="text-[11px] text-slate-500">
               Numbering automatically restarts at 0001 every 1 April (Indian Financial Year). Existing invoices are never renumbered.
             </p>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div>
+              <h4 className="text-xs font-bold text-slate-800">Agency Bank Details (Shown on Tax Invoices)</h4>
+              <p className="text-[11px] text-slate-500">
+                Displayed in the Bank Details section of generated invoice PDFs.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Bank Name</label>
+                <Input
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="e.g. HDFC Bank"
+                  disabled={!isOwner || isReadOnly || savingBilling}
+                  className="text-xs h-8"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Account Holder Name</label>
+                <Input
+                  value={accountHolderName}
+                  onChange={(e) => setAccountHolderName(e.target.value)}
+                  placeholder="e.g. TripDesk Travels Pvt Ltd"
+                  disabled={!isOwner || isReadOnly || savingBilling}
+                  className="text-xs h-8"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Account Number</label>
+                <Input
+                  value={accountNumber}
+                  onChange={(e) => setAccountNumber(e.target.value)}
+                  placeholder="e.g. 50200012345678"
+                  disabled={!isOwner || isReadOnly || savingBilling}
+                  className="text-xs h-8 font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">IFSC Code</label>
+                <Input
+                  value={ifscCode}
+                  onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. HDFC0000123"
+                  disabled={!isOwner || isReadOnly || savingBilling}
+                  className="text-xs h-8 font-mono uppercase"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-[11px] font-semibold text-slate-700">Branch</label>
+                <Input
+                  value={bankBranch}
+                  onChange={(e) => setBankBranch(e.target.value)}
+                  placeholder="e.g. SG Highway, Ahmedabad"
+                  disabled={!isOwner || isReadOnly || savingBilling}
+                  className="text-xs h-8"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1 pt-1">
+              <label className="text-[11px] font-semibold text-slate-700">
+                Default Invoice Terms & Conditions
+              </label>
+              <textarea
+                value={defaultInvoiceTerms}
+                onChange={(e) => setDefaultInvoiceTerms(e.target.value)}
+                placeholder="1. Payment due within 7 days.&#10;2. Subject to local jurisdiction."
+                disabled={!isOwner || isReadOnly || savingBilling}
+                rows={3}
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
+              />
+              <p className="text-[11px] text-slate-500">
+                Used on invoice PDFs when no quotation-specific terms are present.
+              </p>
+            </div>
+
+            {isOwner && !isReadOnly && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingBilling}
+                onClick={async () => {
+                  setSavingBilling(true);
+                  try {
+                    const res = await fetch("/api/agency/invoice-settings", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        bankName,
+                        accountHolderName,
+                        accountNumber,
+                        ifscCode,
+                        bankBranch,
+                        defaultInvoiceTerms,
+                      }),
+                    });
+                    const json = await res.json();
+                    if (!res.ok || !json.success) {
+                      toast.error(json?.error?.message || "Failed to save bank & terms settings.");
+                      return;
+                    }
+                    toast.success("Bank details and default invoice terms saved.");
+                  } catch {
+                    toast.error("Failed to save bank & terms settings.");
+                  } finally {
+                    setSavingBilling(false);
+                  }
+                }}
+                className="text-xs h-8"
+              >
+                {savingBilling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                ) : (
+                  <Save className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                Save Bank & Terms
+              </Button>
+            )}
           </div>
         </div>
       )}

@@ -443,6 +443,12 @@ model Agency {
   referrals             Referral[]
   invoices              Invoice[]
   invoicePrefix       String?
+  bankName            String?
+  accountHolderName   String?
+  accountNumber       String?
+  ifscCode            String?
+  bankBranch          String?
+  defaultInvoiceTerms String?
   invoiceSequences    InvoiceSequence[]
   taxProfile            AgencyTaxProfile?
   userNotifications     UserNotification[]
