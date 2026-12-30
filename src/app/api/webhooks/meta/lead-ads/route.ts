@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import {
   extractMetaLeadgenNotifications,
   verifyMetaWebhookChallenge,
@@ -22,11 +23,20 @@ export async function GET(request: NextRequest) {
   });
 
   if (!result.valid || !result.challenge) {
+    logger.warn("Meta webhook verification challenge rejected", {
+      action: "META_WEBHOOK_VERIFY_REJECTED",
+      mode: searchParams.get("hub.mode") || undefined,
+      reason: result.reason,
+    });
     return NextResponse.json(
       { success: false, error: "Webhook verification failed." },
       { status: 403 }
     );
   }
+
+  logger.info("Meta webhook verification challenge accepted", {
+    action: "META_WEBHOOK_VERIFY_ACCEPTED",
+  });
 
   return new NextResponse(result.challenge, {
     status: 200,
@@ -47,6 +57,10 @@ export async function POST(request: NextRequest) {
   try {
     rawBody = await request.text();
   } catch {
+    logger.warn("Meta webhook request body unreadable", {
+      action: "META_WEBHOOK_REJECTED",
+      outcome: "body_read_error",
+    });
     return NextResponse.json({ success: false, error: "Unable to read body." }, { status: 400 });
   }
 
@@ -58,6 +72,12 @@ export async function POST(request: NextRequest) {
   });
 
   if (!isSignatureValid) {
+    logger.warn("Meta webhook signature rejected", {
+      action: "META_WEBHOOK_REJECTED",
+      outcome: "invalid_signature",
+      signaturePresent: Boolean(signature),
+      bodyLength: rawBody.length,
+    });
     return NextResponse.json({ success: false, error: "Invalid signature." }, { status: 401 });
   }
 
@@ -65,11 +85,25 @@ export async function POST(request: NextRequest) {
   try {
     parsedPayload = JSON.parse(rawBody);
   } catch {
+    logger.warn("Meta webhook invalid JSON payload", {
+      action: "META_WEBHOOK_REJECTED",
+      outcome: "invalid_json",
+      bodyLength: rawBody.length,
+    });
     return NextResponse.json({ success: false, error: "Invalid JSON payload." }, { status: 400 });
   }
 
   const { validObject, notifications } = extractMetaLeadgenNotifications(parsedPayload);
   if (!validObject) {
+    const objectType =
+      parsedPayload && typeof parsedPayload === "object"
+        ? (parsedPayload as Record<string, unknown>).object
+        : undefined;
+    logger.warn("Meta webhook unsupported object", {
+      action: "META_WEBHOOK_REJECTED",
+      outcome: "unsupported_object",
+      object: typeof objectType === "string" ? objectType : "unknown",
+    });
     return NextResponse.json(
       { success: false, error: "Unsupported webhook object." },
       { status: 400 }
@@ -77,13 +111,38 @@ export async function POST(request: NextRequest) {
   }
 
   if (notifications.length === 0) {
+    logger.info("Meta webhook received with zero leadgen notifications", {
+      action: "META_WEBHOOK_RECEIVED",
+      outcome: "no_leadgen_notifications",
+      received: 0,
+      queued: 0,
+      ignored: 0,
+      duplicates: 0,
+    });
     return NextResponse.json({ success: true, received: 0 }, { status: 200 });
   }
 
   try {
     const summary = await metaLeadIngestionService.recordWebhookEvents(notifications);
+    logger.info("Meta webhook events recorded", {
+      action: "META_WEBHOOK_RECEIVED",
+      outcome: "persisted",
+      received: summary.received,
+      queued: summary.queued,
+      ignored: summary.ignored,
+      duplicates: summary.duplicates,
+      leadgenIds: notifications.slice(0, 20).map((n) => n.leadgenId),
+      pageIds: [...new Set(notifications.map((n) => n.pageId))].slice(0, 20),
+      formIds: [...new Set(notifications.map((n) => n.formId).filter(Boolean))].slice(0, 20),
+    });
     return NextResponse.json({ success: true, ...summary }, { status: 200 });
-  } catch {
+  } catch (err) {
+    logger.error("Meta webhook event persistence failed", {
+      action: "META_WEBHOOK_ERROR",
+      outcome: "persistence_failed",
+      received: notifications.length,
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
     return NextResponse.json(
       { success: false, error: "Failed to persist webhook events." },
       { status: 500 }
