@@ -5,6 +5,10 @@ name: Meta Lead Ads Processing (Production)
 #
 # NOTE:
 # - GitHub Actions runs scheduled workflows from the repository's default branch (`main`).
+# - GitHub Actions `*/5 * * * *` cron is best-effort and may be delayed by several hours;
+#   for strict 5-minute production SLA, configure Vercel Pro Cron (`vercel.json`) or a
+#   dedicated external scheduler with `Authorization: Bearer <CRON_SECRET>`.
+# - Keep `workflow_dispatch` enabled as a manual fallback.
 # - Until `META_PRODUCTION_CRON_SECRET` is added to GitHub Actions Secrets, scheduled runs
 #   exit cleanly without error so pre-launch merges do not generate alert noise.
 # - Once `META_PRODUCTION_CRON_SECRET` is configured, any non-2xx HTTP response fails loudly.

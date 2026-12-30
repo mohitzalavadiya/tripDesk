@@ -1,4 +1,8 @@
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api";
+import {
+  classifyMetaImportStatus,
+  type MetaLeadImportStatus,
+} from "@/lib/meta/meta-import-status";
 import { createMetaGraphClient, MetaGraphApiError, type MetaPageAccount } from "@/lib/meta/meta-graph-client";
 import { META_LEAD_ADS_SCOPES, hashOAuthStateNonce } from "@/lib/meta/meta-oauth-state";
 import prisma from "@/lib/prisma";
@@ -62,7 +66,9 @@ export interface SanitizedMetaRecentImport {
   platform: string;
   campaignName: string | null;
   adName: string | null;
+  customerId: string | null;
   enquiryId: string | null;
+  importStatus: MetaLeadImportStatus;
   importedAt: Date;
 }
 
@@ -158,7 +164,7 @@ export const metaIntegrationService = {
       failedEventsCount,
       lastWebhook,
       lastImport,
-      recentImports,
+      rawRecentImports,
       failedEvents,
     ] = await Promise.all([
       prisma.metaLeadEvent.count({
@@ -186,6 +192,7 @@ export const metaIntegrationService = {
           platform: true,
           campaignName: true,
           adName: true,
+          customerId: true,
           enquiryId: true,
           importedAt: true,
         },
@@ -206,6 +213,11 @@ export const metaIntegrationService = {
         },
       }),
     ]);
+
+    const recentImports: SanitizedMetaRecentImport[] = rawRecentImports.map((item) => ({
+      ...item,
+      importStatus: classifyMetaImportStatus(item),
+    }));
 
     const stats: SanitizedMetaOperationalStats = {
       lastWebhookReceivedAt: lastWebhook?.receivedAt ?? null,

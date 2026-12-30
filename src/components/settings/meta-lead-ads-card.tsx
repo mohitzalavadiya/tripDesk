@@ -1,6 +1,13 @@
 "use client";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import {
+  classifyMetaImportStatus,
+  formatMetaImportPlatformLabel,
+  getMetaImportDisplayTitle,
+  getMetaImportStatusMeta,
+  type MetaLeadImportStatus,
+} from "@/lib/meta/meta-import-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +70,9 @@ interface MetaRecentImport {
   platform: string;
   campaignName: string | null;
   adName: string | null;
+  customerId?: string | null;
   enquiryId: string | null;
+  importStatus?: MetaLeadImportStatus;
   importedAt: string;
 }
 
@@ -412,37 +421,51 @@ export function MetaLeadAdsCard({
         </div>
       )}
 
-      {/* Recent Imports (attribution metadata only; no personal lead data exposed) */}
+      {/* Recent Imports (non-PII attribution & CRM linkage status only) */}
       {status?.recentImports && status.recentImports.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Recent Imports ({status.recentImports.length})
             </span>
-            <span className="text-[10px] text-slate-400">Attribution only</span>
+            <span className="text-[10px] text-slate-400">No personal lead data shown</span>
           </div>
           <div className="divide-y divide-slate-200/70">
-            {status.recentImports.map((item) => (
-              <div
-                key={item.id}
-                className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Badge variant="outline" className="text-[10px] shrink-0">
-                    {item.platform}
-                  </Badge>
-                  <span className="font-medium text-slate-800 truncate">
-                    {item.campaignName || item.adName || "Meta Instant Form Lead"}
+            {status.recentImports.map((item) => {
+              const importStatus = item.importStatus ?? classifyMetaImportStatus(item);
+              const statusMeta = getMetaImportStatusMeta(importStatus);
+              const statusBadgeClass =
+                statusMeta.tone === "emerald"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : statusMeta.tone === "blue"
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-slate-100 text-slate-600";
+
+              return (
+                <div
+                  key={item.id}
+                  className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge variant="outline" className="text-[10px] shrink-0">
+                      {formatMetaImportPlatformLabel(item.platform)}
+                    </Badge>
+                    <Badge variant="outline" className={`text-[10px] shrink-0 ${statusBadgeClass}`}>
+                      {statusMeta.label}
+                    </Badge>
+                    <span className="font-medium text-slate-800 truncate">
+                      {getMetaImportDisplayTitle(item)}
+                    </span>
+                  </div>
+                  <span className="text-slate-400 shrink-0">
+                    {new Date(item.importedAt).toLocaleString("en-IN", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
                   </span>
                 </div>
-                <span className="text-slate-400 shrink-0">
-                  {new Date(item.importedAt).toLocaleString("en-IN", {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  })}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
