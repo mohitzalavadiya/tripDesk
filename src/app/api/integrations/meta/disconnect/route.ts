@@ -1,5 +1,6 @@
-import { apiSuccess, ForbiddenError, handleApiError, requireMemberWriteAccess } from "@/lib/api";
+import { apiSuccess, handleApiError, requireMemberWriteAccess } from "@/lib/api";
 import { metaIntegrationService } from "@/lib/services/meta-integration-service";
+import { enforceStaffPermission } from "@/lib/services/staff-permission-service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,14 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   try {
     const context = await requireMemberWriteAccess();
-    if (!context.isAgencyOwner) {
-      throw new ForbiddenError("Only the Agency Owner can disconnect the Meta account.");
-    }
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "INTEGRATIONS",
+      "delete",
+      "You do not have permission to disconnect the Meta account."
+    );
 
     const result = await metaIntegrationService.disconnectIntegration({
       agencyId: context.agencyId,

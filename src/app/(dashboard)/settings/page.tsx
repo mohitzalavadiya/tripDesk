@@ -59,7 +59,9 @@ export default function SettingsPage() {
   const isViewAllowed =
     isAgencyOwner ||
     (isAgencyStaff &&
-      (hasStaffPermission("SETTINGS", "view") || hasStaffPermission("TEAM", "view")));
+      (hasStaffPermission("SETTINGS", "view") ||
+        hasStaffPermission("TEAM", "view") ||
+        hasStaffPermission("INTEGRATIONS", "view")));
 
   if (!isViewAllowed) {
     return (
@@ -86,10 +88,20 @@ function SettingsPageContent() {
     isAgencyOwner ||
     (hasStaffPermission("SETTINGS", "update") && hasStaffPermission("SETTINGS", "legalTaxProfile"));
   const canViewTeam = isAgencyOwner || hasStaffPermission("TEAM", "view");
+  const canViewIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "view"));
+  const canManageIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "update"));
+  const canDisconnectIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "delete"));
 
   const { isFeatureAllowed, overview, isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
   const [activeTab, setActiveTab] = React.useState<"communication" | "tax" | "branding" | "team" | "integrations">(
-    canViewGeneralSettings ? "communication" : "team"
+    canViewGeneralSettings
+      ? "communication"
+      : canViewTeam
+        ? "team"
+        : "integrations"
   );
 
   // Sync tab with URL search parameter if present and permitted
@@ -97,7 +109,7 @@ function SettingsPageContent() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "integrations" && isAgencyOwner) {
+      if (tabParam === "integrations" && canViewIntegrations) {
         setActiveTab("integrations");
       } else if (tabParam === "team" && canViewTeam) {
         setActiveTab("team");
@@ -107,9 +119,11 @@ function SettingsPageContent() {
         setActiveTab(tabParam);
       } else if (!canViewGeneralSettings && canViewTeam) {
         setActiveTab("team");
+      } else if (!canViewGeneralSettings && !canViewTeam && canViewIntegrations) {
+        setActiveTab("integrations");
       }
     }
-  }, [canViewGeneralSettings, canViewTaxProfile, canViewTeam, isAgencyOwner]);
+  }, [canViewGeneralSettings, canViewTaxProfile, canViewTeam, canViewIntegrations]);
   const [settings, setSettings] = React.useState<CommunicationSettings | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -519,7 +533,7 @@ function SettingsPageContent() {
               Team & Staff Roles
             </button>
           )}
-          {isAgencyOwner && (
+          {canViewIntegrations && (
             <button
               onClick={() => setActiveTab("integrations")}
               className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
@@ -535,13 +549,17 @@ function SettingsPageContent() {
         </div>
 
         {activeTab === "integrations" ? (
-          isAgencyOwner ? (
-            <MetaLeadAdsCard isReadOnly={isCentralReadOnly} />
+          canViewIntegrations ? (
+            <MetaLeadAdsCard
+              isReadOnly={isCentralReadOnly}
+              canManage={canManageIntegrations}
+              canDisconnect={canDisconnectIntegrations}
+            />
           ) : (
             <OwnerRestrictedCard
               featureName="Meta Lead Ads Integration"
-              badgeText="Owner Only"
-              description="Connecting Facebook & Instagram Lead Ads accounts and managing Pages or Forms is restricted to the Agency Owner."
+              badgeText="Access Restricted"
+              description="You do not have permission to view Facebook & Instagram Lead Ads integration settings. Please contact your Agency Owner to request access."
             />
           )
         ) : activeTab === "communication" ? (

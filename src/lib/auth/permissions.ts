@@ -226,6 +226,7 @@ export const DELEGABLE_STAFF_DELETE_MODULES = new Set([
   "SETTINGS",
   "SUBSCRIPTION",
   "TEAM",
+  "INTEGRATIONS",
   "SUPPORT_CHAT",
 ]);
 
@@ -654,6 +655,17 @@ export const PAGE_PERMISSIONS_REGISTRY: PagePermissionConfig[] = [
     delegableActions: ["view", "create"],
     ownerOnlyActions: [],
     defaultPermissions: { view: true, create: true, update: false, delete: false },
+  },
+  {
+    moduleKey: "INTEGRATIONS",
+    name: "Integrations (Meta Lead Ads)",
+    description: "Connect Facebook & Instagram Lead Ads, manage Pages, Instant Forms, and view import status",
+    route: "/settings?tab=integrations",
+    category: "Settings & Admin",
+    isOwnerOnly: false,
+    delegableActions: ["view", "update", "delete"],
+    ownerOnlyActions: [],
+    defaultPermissions: { view: false, create: false, update: false, delete: false },
   },
 ];
 

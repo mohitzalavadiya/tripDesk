@@ -1,5 +1,6 @@
-import { apiSuccess, ForbiddenError, handleApiError, requireMemberReadAccess } from "@/lib/api";
+import { apiSuccess, handleApiError, requireMemberReadAccess } from "@/lib/api";
 import { metaIntegrationService } from "@/lib/services/meta-integration-service";
+import { enforceStaffPermission } from "@/lib/services/staff-permission-service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const context = await requireMemberReadAccess();
-    if (!context.isAgencyOwner) {
-      throw new ForbiddenError("Only the Agency Owner can view Meta integration settings.");
-    }
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "INTEGRATIONS",
+      "view",
+      "You do not have permission to view Meta integration settings."
+    );
 
     const status = await metaIntegrationService.getStatus(context.agencyId);
     return apiSuccess(status);

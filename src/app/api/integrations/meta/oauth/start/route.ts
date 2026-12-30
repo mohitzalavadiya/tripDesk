@@ -1,4 +1,5 @@
-import { ForbiddenError, handleApiError, requireMemberWriteAccess } from "@/lib/api";
+import { handleApiError, requireMemberWriteAccess } from "@/lib/api";
+import { enforceStaffPermission } from "@/lib/services/staff-permission-service";
 import {
   buildMetaOAuthDialogUrl,
   createMetaOAuthStateToken,
@@ -18,9 +19,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const context = await requireMemberWriteAccess();
-    if (!context.isAgencyOwner) {
-      throw new ForbiddenError("Only the Agency Owner can connect a Meta account.");
-    }
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "INTEGRATIONS",
+      "update",
+      "You do not have permission to connect a Meta account."
+    );
 
     assertMetaTokenEncryptionConfigured();
     const config = getMetaOAuthConfig();

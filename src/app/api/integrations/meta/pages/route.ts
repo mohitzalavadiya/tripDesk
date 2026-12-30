@@ -1,11 +1,11 @@
 import {
   apiSuccess,
-  ForbiddenError,
   handleApiError,
   requireMemberWriteAccess,
   validateJson,
 } from "@/lib/api";
 import { metaIntegrationService } from "@/lib/services/meta-integration-service";
+import { enforceStaffPermission } from "@/lib/services/staff-permission-service";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -23,9 +23,14 @@ const pageSelectionSchema = z.object({
 export async function PATCH(request: NextRequest) {
   try {
     const context = await requireMemberWriteAccess();
-    if (!context.isAgencyOwner) {
-      throw new ForbiddenError("Only the Agency Owner can manage connected Meta Pages.");
-    }
+    await enforceStaffPermission(
+      context.dbUser.role,
+      context.agencyId,
+      context.dbUser.id,
+      "INTEGRATIONS",
+      "update",
+      "You do not have permission to manage connected Meta Pages."
+    );
 
     const body = await validateJson(pageSelectionSchema, request);
     const updated = await metaIntegrationService.setPageSelection({
