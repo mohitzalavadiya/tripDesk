@@ -4,7 +4,7 @@ import {
   evaluateStaffPermission,
   PAGE_PERMISSIONS_REGISTRY,
 } from "../src/lib/auth/permissions";
-import { agencyNavigationConfig, filterAgencyNavItems } from "../src/lib/navigation";
+import { adminNavigationConfig, agencyNavigationConfig } from "../src/lib/navigation";
 
 function run() {
   // 1. INTEGRATIONS is registered under Settings & Admin with strict least-privilege defaults
@@ -58,51 +58,25 @@ function run() {
   assert.equal(evaluateStaffPermission("AGENCY_STAFF", fullMeta, "SETTINGS", "view"), false);
   assert.equal(evaluateStaffPermission("AGENCY_STAFF", fullMeta, "TEAM", "view"), false);
 
-  // 8. Sidebar navigation exposes Integrations gated by moduleKey: "INTEGRATIONS"
+  // 8. Integrations must NEVER appear in sidebar or mobile navigation for ANY role
+  const allAgencyNavItems = agencyNavigationConfig.flatMap((s) => s.items);
+  const allAdminNavItems = adminNavigationConfig.flatMap((s) => s.items);
+  assert.ok(
+    !allAgencyNavItems.some((i) => i.moduleKey === "INTEGRATIONS" || i.href.includes("tab=integrations")),
+    "Integrations must not appear in agency navigation"
+  );
+  assert.ok(
+    !allAdminNavItems.some((i) => i.moduleKey === "INTEGRATIONS" || i.href.includes("tab=integrations")),
+    "Integrations must not appear in admin navigation"
+  );
+
+  // 9. Existing SETTINGS navigation items remain intact
   const settingsSection = agencyNavigationConfig.find((s) => s.title === "SETTINGS");
   assert.ok(settingsSection, "SETTINGS nav section must exist");
-  const integrationsNav = settingsSection.items.find((i) => i.moduleKey === "INTEGRATIONS");
-  assert.ok(integrationsNav, "Integrations nav item must exist under SETTINGS");
-  assert.equal(integrationsNav.href, "/settings?tab=integrations");
+  assert.ok(settingsSection.items.some((i) => i.moduleKey === "SETTINGS"));
+  assert.ok(settingsSection.items.some((i) => i.moduleKey === "SUPPORT_CHAT"));
 
-  // 9. Agency Owner always sees Integrations in SETTINGS section
-  const ownerItems = filterAgencyNavItems(settingsSection.items, {
-    isAgencyOwner: true,
-    isAgencyStaff: false,
-    hasStaffPermission: () => false,
-  });
-  assert.ok(ownerItems.some((i) => i.moduleKey === "INTEGRATIONS"));
-  assert.ok(ownerItems.some((i) => i.moduleKey === "SETTINGS"));
-
-  // 10. Staff WITH INTEGRATIONS.view sees Integrations in SETTINGS section
-  const staffWithIntegrations = filterAgencyNavItems(settingsSection.items, {
-    isAgencyOwner: false,
-    isAgencyStaff: true,
-    hasStaffPermission: (m, a) => m === "INTEGRATIONS" && a === "view",
-  });
-  assert.ok(staffWithIntegrations.some((i) => i.moduleKey === "INTEGRATIONS"));
-  assert.ok(staffWithIntegrations.length >= 1);
-
-  // 11. Staff WITHOUT INTEGRATIONS.view must NOT see Integrations in sidebar/mobile nav
-  const staffWithoutIntegrations = filterAgencyNavItems(settingsSection.items, {
-    isAgencyOwner: false,
-    isAgencyStaff: true,
-    hasStaffPermission: (m, a) => m === "SETTINGS" && a === "view",
-  });
-  assert.ok(!staffWithoutIntegrations.some((i) => i.moduleKey === "INTEGRATIONS"));
-  // Parent SETTINGS items remain preserved when another Settings permission is granted
-  assert.ok(staffWithoutIntegrations.some((i) => i.moduleKey === "SETTINGS"));
-  assert.ok(staffWithoutIntegrations.some((i) => i.moduleKey === "SUPPORT_CHAT"));
-
-  // 12. Staff with NO Settings permissions still does not see Integrations
-  const staffNoSettings = filterAgencyNavItems(settingsSection.items, {
-    isAgencyOwner: false,
-    isAgencyStaff: true,
-    hasStaffPermission: () => false,
-  });
-  assert.ok(!staffNoSettings.some((i) => i.moduleKey === "INTEGRATIONS"));
-
-  console.log("META_STAFF_PERMISSION_TESTS: PASS (12/12 groups)");
+  console.log("META_STAFF_PERMISSION_TESTS: PASS (9/9 groups)");
 }
 
 run();

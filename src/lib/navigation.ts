@@ -18,7 +18,6 @@ LayoutDashboard,
 LucideIcon,
 MapPin,
 MessageSquare,
-Plug,
 Settings,
 Star,
 // Ticket,
@@ -40,32 +39,6 @@ export interface NavigationItem {
 export interface NavigationSection {
   title: string;
   items: NavigationItem[];
-}
-
-/**
- * Filters agency navigation items for a given actor.
- * Specifically hides the `INTEGRATIONS` item from staff who lack `INTEGRATIONS.view`,
- * while preserving existing behavior for all other Settings & operational items.
- */
-export function filterAgencyNavItems(
-  items: NavigationItem[],
-  actor: {
-    isAgencyOwner: boolean;
-    isAgencyStaff: boolean;
-    hasStaffPermission: (moduleKey: string, actionKey: string) => boolean;
-  }
-): NavigationItem[] {
-  return items.filter((item) => {
-    if (
-      item.moduleKey === "INTEGRATIONS" &&
-      !actor.isAgencyOwner &&
-      actor.isAgencyStaff &&
-      !actor.hasStaffPermission("INTEGRATIONS", "view")
-    ) {
-      return false;
-    }
-    return true;
-  });
 }
 
 /**
@@ -242,12 +215,6 @@ export const agencyNavigationConfig: NavigationSection[] = [
         href: "/settings",
         icon: Settings,
         moduleKey: "SETTINGS",
-      },
-      {
-        label: "Integrations",
-        href: "/settings?tab=integrations",
-        icon: Plug,
-        moduleKey: "INTEGRATIONS",
       },
       {
         label: "Support Chat",
