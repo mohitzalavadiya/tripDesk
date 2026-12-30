@@ -80,6 +80,25 @@ export interface MetaLeadFieldData {
   values: string[];
 }
 
+export interface MetaFormLeadSummary {
+  id: string;
+  created_time?: string;
+  ad_id?: string;
+  adset_id?: string;
+  campaign_id?: string;
+}
+
+export interface MetaFormLeadsResponse {
+  data: MetaFormLeadSummary[];
+  paging?: {
+    cursors?: {
+      after?: string;
+      before?: string;
+    };
+    next?: string;
+  };
+}
+
 export interface MetaLeadRecord {
   id: string;
   created_time?: string;
@@ -172,21 +191,21 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
         }
       }
 
-      if (!res.ok) {
-        const errObj = (parsed as MetaGraphErrorPayload | null)?.error;
-        const safeMessage = errObj?.message
-          ? errObj.message
+      const errPayload = (parsed as MetaGraphErrorPayload | null)?.error;
+      if (!res.ok || errPayload) {
+        const safeMessage = errPayload?.message
+          ? errPayload.message
               .replace(/EAA[A-Za-z0-9]+/g, "[REDACTED]")
               .replace(/(access_token|client_secret|fb_exchange_token)=([^&\s]+)/gi, "$1=[REDACTED]")
           : `Meta Graph API request failed with HTTP ${res.status}.`;
 
         throw new MetaGraphApiError({
           message: safeMessage,
-          status: res.status,
-          code: errObj?.code,
-          subcode: errObj?.error_subcode,
-          errorType: errObj?.type,
-          fbtraceId: errObj?.fbtrace_id,
+          status: res.ok ? 502 : res.status,
+          code: errPayload?.code,
+          subcode: errPayload?.error_subcode,
+          errorType: errPayload?.type,
+          fbtraceId: errPayload?.fbtrace_id,
         });
       }
 
@@ -298,6 +317,39 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
           fields: "id,name,status,locale,created_time,questions{key,label,type}",
           limit: 100,
         },
+      });
+    },
+
+    /**
+     * List recent lead IDs & metadata for a Lead Ads Instant Form (NO personal fields fetched).
+     * Supports cursor pagination and optional `sinceUnix` filtering for missed-lead reconciliation.
+     */
+    async getFormLeads(
+      formId: string,
+      pageAccessToken: string,
+      options?: { limit?: number; after?: string; sinceUnix?: number }
+    ): Promise<MetaFormLeadsResponse> {
+      const limit = Math.max(1, Math.min(options?.limit ?? 25, 100));
+      const query: Record<string, string | number | undefined> = {
+        fields: "id,created_time,ad_id,adset_id,campaign_id",
+        limit,
+      };
+      if (options?.after) {
+        query.after = options.after;
+      }
+      if (typeof options?.sinceUnix === "number" && Number.isFinite(options.sinceUnix) && options.sinceUnix > 0) {
+        query.filtering = JSON.stringify([
+          {
+            field: "time_created",
+            operator: "GREATER_THAN_OR_EQUAL",
+            value: Math.floor(options.sinceUnix),
+          },
+        ]);
+      }
+
+      return request<MetaFormLeadsResponse>(`/${encodeURIComponent(formId)}/leads`, {
+        accessToken: pageAccessToken,
+        query,
       });
     },
 
