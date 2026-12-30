@@ -4,6 +4,8 @@ import path from "node:path";
 import yaml from "js-yaml";
 import {
   classifyMetaImportStatus,
+  formatMetaImportPlatformLabel,
+  getMetaImportDisplayTitle,
   getMetaImportStatusMeta,
 } from "../src/lib/meta/meta-import-status";
 
@@ -90,6 +92,43 @@ test("production scheduler workflow YAML is valid, safe, and preserves manual fa
   assert.ok(raw.includes("https://app.yourtraveldesk.in/api/integrations/meta/process"));
   assert.ok(raw.includes("secrets.META_PRODUCTION_CRON_SECRET"));
   assert.ok(!raw.includes("staging.yourtraveldesk.in"));
+});
+
+test("formats platform labels without exposing raw UNKNOWN", () => {
+  assert.equal(formatMetaImportPlatformLabel("UNKNOWN"), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel("unknown"), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel(""), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel("   "), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel(null), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel(undefined), "Meta Lead");
+  assert.equal(formatMetaImportPlatformLabel("FACEBOOK"), "Facebook");
+  assert.equal(formatMetaImportPlatformLabel("INSTAGRAM"), "Instagram");
+});
+
+test("resolves safe import display titles for missing, blank, UNKNOWN, and available names", () => {
+  assert.equal(getMetaImportDisplayTitle({ campaignName: null, adName: null }), "Meta Lead");
+  assert.equal(getMetaImportDisplayTitle({ campaignName: "", adName: "   " }), "Meta Lead");
+  assert.equal(getMetaImportDisplayTitle({ campaignName: "UNKNOWN", adName: "unknown" }), "Meta Lead");
+  assert.equal(
+    getMetaImportDisplayTitle({ campaignName: "Goa Winter Campaign", adName: "Ad 1" }),
+    "Goa Winter Campaign"
+  );
+  assert.equal(
+    getMetaImportDisplayTitle({ campaignName: "  ", adName: "Dubai Offer Reel" }),
+    "Dubai Offer Reel"
+  );
+  assert.equal(
+    getMetaImportDisplayTitle({ campaignName: "UNKNOWN", adName: "Kerala Package Ad" }),
+    "Kerala Package Ad"
+  );
+});
+
+test("meta-lead-ads-card uses safe platform and display title helpers", () => {
+  const cardPath = path.resolve(__dirname, "../src/components/settings/meta-lead-ads-card.tsx");
+  const source = fs.readFileSync(cardPath, "utf8");
+  assert.ok(source.includes("formatMetaImportPlatformLabel(item.platform)"));
+  assert.ok(source.includes("getMetaImportDisplayTitle(item)"));
+  assert.ok(!source.includes("{item.platform}"));
 });
 
 console.log(`\nTotal passed: ${passed}`);
