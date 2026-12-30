@@ -9,7 +9,7 @@ TooltipTrigger,
 import { useAuth } from "@/context/auth-context";
 import { EntitlementsState,useSubscription } from "@/context/subscription-context";
 import { usePlatformChatUnreadCount } from "@/hooks/use-platform-chat";
-import { adminNavigationConfig,agencyNavigationConfig,secondaryNavigation } from "@/lib/navigation";
+import { adminNavigationConfig,agencyNavigationConfig,filterAgencyNavItems,secondaryNavigation } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { ChevronLeft,ChevronRight,Lock,PlaneTakeoff,ShieldCheck } from "lucide-react";
 import Link from "next/link";
@@ -84,7 +84,11 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
                   if (item.ownerOnly && !isAgencyOwner && !isPlatformOwner) return false;
                   return true;
                 })
-              : section.items;
+              : filterAgencyNavItems(section.items, {
+                  isAgencyOwner,
+                  isAgencyStaff,
+                  hasStaffPermission,
+                });
             if (visibleItems.length === 0) return null;
             return (
             <div key={section.title} className="space-y-1">

@@ -1,4 +1,4 @@
-import { requireMemberWriteAccess } from "@/lib/api";
+import { ForbiddenError, requireMemberWriteAccess } from "@/lib/api";
 import { createMetaGraphClient, MetaGraphApiError } from "@/lib/meta/meta-graph-client";
 import {
   getMetaOAuthConfig,
@@ -6,6 +6,7 @@ import {
   verifyMetaOAuthStateToken,
 } from "@/lib/meta/meta-oauth-state";
 import { metaIntegrationService } from "@/lib/services/meta-integration-service";
+import { enforceStaffPermission } from "@/lib/services/staff-permission-service";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +39,20 @@ function redirectToSettings(params: { status: "connected" | "error"; reason?: st
 export async function GET(request: NextRequest) {
   try {
     const context = await requireMemberWriteAccess();
-    if (!context.isAgencyOwner) {
-      return redirectToSettings({ status: "error", reason: "owner_required" });
+    try {
+      await enforceStaffPermission(
+        context.dbUser.role,
+        context.agencyId,
+        context.dbUser.id,
+        "INTEGRATIONS",
+        "update",
+        "You do not have permission to connect a Meta account."
+      );
+    } catch (err) {
+      if (err instanceof ForbiddenError) {
+        return redirectToSettings({ status: "error", reason: "permission_required" });
+      }
+      throw err;
     }
 
     const searchParams = request.nextUrl.searchParams;

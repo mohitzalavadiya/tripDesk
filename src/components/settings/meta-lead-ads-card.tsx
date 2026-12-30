@@ -89,9 +89,15 @@ interface MetaStatusPayload {
 
 interface MetaLeadAdsCardProps {
   isReadOnly?: boolean;
+  canManage?: boolean;
+  canDisconnect?: boolean;
 }
 
-export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
+export function MetaLeadAdsCard({
+  isReadOnly = false,
+  canManage = true,
+  canDisconnect = true,
+}: MetaLeadAdsCardProps) {
   const [status, setStatus] = React.useState<MetaStatusPayload | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -151,7 +157,8 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
       const messages: Record<string, string> = {
         cancelled: "Meta connection was cancelled.",
         oauth_denied: "Meta authorization was denied.",
-        owner_required: "Only the Agency Owner can connect a Meta account.",
+        owner_required: "Only authorized users can connect a Meta account.",
+        permission_required: "You do not have permission to connect a Meta account.",
         state_invalid: "Connection session expired or failed security verification. Please try again.",
         state_replayed: "This connection link was already used. Please start a new Meta connection.",
         token_exchange_failed: "Could not complete Meta token exchange. Please try again.",
@@ -278,7 +285,7 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          {integration && !isReadOnly && (
+          {integration && !isReadOnly && canDisconnect && (
             <Button
               type="button"
               variant="outline"
@@ -291,7 +298,7 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
               Disconnect
             </Button>
           )}
-          {!isReadOnly && (
+          {!isReadOnly && canManage && (
             <a
               href="/api/integrations/meta/oauth/start"
               className="inline-flex items-center justify-center rounded-md text-xs font-medium h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white transition-colors"
@@ -546,7 +553,7 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
                     )}
                   </div>
 
-                  {!isReadOnly && (
+                  {!isReadOnly && canManage && (
                     <Button
                       type="button"
                       size="sm"
@@ -589,7 +596,7 @@ export function MetaLeadAdsCard({ isReadOnly = false }: MetaLeadAdsCardProps) {
                                   {form.metaStatus ? ` • ${form.metaStatus}` : ""}
                                 </span>
                               </div>
-                              {!isReadOnly && (
+                              {!isReadOnly && canManage && (
                                 <Button
                                   type="button"
                                   size="sm"

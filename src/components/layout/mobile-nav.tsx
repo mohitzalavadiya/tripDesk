@@ -3,7 +3,7 @@
 import { useAuth } from "@/context/auth-context";
 import { EntitlementsState,useSubscription } from "@/context/subscription-context";
 import { usePlatformChatUnreadCount } from "@/hooks/use-platform-chat";
-import { adminNavigationConfig,agencyNavigationConfig } from "@/lib/navigation";
+import { adminNavigationConfig,agencyNavigationConfig,filterAgencyNavItems } from "@/lib/navigation";
 import { useModalScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import {
@@ -120,7 +120,11 @@ export function MobileNav({ open, setOpen }: MobileNavProps) {
                       if (item.ownerOnly && !isAgencyOwner && !isPlatformOwner) return false;
                       return true;
                     })
-                  : section.items;
+                  : filterAgencyNavItems(section.items, {
+                      isAgencyOwner,
+                      isAgencyStaff,
+                      hasStaffPermission,
+                    });
                 if (visibleItems.length === 0) return null;
                 return (
                 <div key={section.title} className="space-y-1">
