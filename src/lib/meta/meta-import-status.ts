@@ -42,3 +42,38 @@ export function getMetaImportStatusMeta(status: MetaLeadImportStatus): MetaLeadI
       return { label: "Attribution only", tone: "slate" };
   }
 }
+
+function normalizeDisplayValue(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.toUpperCase() === "UNKNOWN") return null;
+  return trimmed;
+}
+
+/**
+ * Formats the Meta platform badge for Recent Imports without showing raw "UNKNOWN".
+ */
+export function formatMetaImportPlatformLabel(platform?: string | null): string {
+  const normalized = normalizeDisplayValue(platform);
+  if (!normalized) return "Meta Lead";
+
+  const upper = normalized.toUpperCase();
+  if (upper === "FACEBOOK") return "Facebook";
+  if (upper === "INSTAGRAM") return "Instagram";
+  return normalized;
+}
+
+/**
+ * Returns a safe, non-PII display title for a Recent Import row.
+ * Uses genuine campaign/ad attribution names when available; otherwise "Meta Lead".
+ */
+export function getMetaImportDisplayTitle(item: {
+  campaignName?: string | null;
+  adName?: string | null;
+}): string {
+  return (
+    normalizeDisplayValue(item.campaignName) ??
+    normalizeDisplayValue(item.adName) ??
+    "Meta Lead"
+  );
+}

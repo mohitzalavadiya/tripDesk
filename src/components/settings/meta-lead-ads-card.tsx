@@ -3,6 +3,8 @@
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import {
   classifyMetaImportStatus,
+  formatMetaImportPlatformLabel,
+  getMetaImportDisplayTitle,
   getMetaImportStatusMeta,
   type MetaLeadImportStatus,
 } from "@/lib/meta/meta-import-status";
@@ -446,13 +448,13 @@ export function MetaLeadAdsCard({
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <Badge variant="outline" className="text-[10px] shrink-0">
-                      {item.platform}
+                      {formatMetaImportPlatformLabel(item.platform)}
                     </Badge>
                     <Badge variant="outline" className={`text-[10px] shrink-0 ${statusBadgeClass}`}>
                       {statusMeta.label}
                     </Badge>
                     <span className="font-medium text-slate-800 truncate">
-                      {item.campaignName || item.adName || "Meta Instant Form Lead"}
+                      {getMetaImportDisplayTitle(item)}
                     </span>
                   </div>
                   <span className="text-slate-400 shrink-0">
