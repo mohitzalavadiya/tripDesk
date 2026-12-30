@@ -1,6 +1,7 @@
 "use client";
 
 import { InvoiceSettingsCard } from "@/components/settings/invoice-settings-card";
+import { MetaLeadAdsCard } from "@/components/settings/meta-lead-ads-card";
 import { useAuth } from "@/context/auth-context";
 import { OwnerRestrictedCard } from "@/components/shared/owner-restricted-card";
 
@@ -31,6 +32,7 @@ import { GstTreatment,TaxMode } from "@prisma/client";
 import {
 Building2,
 Check,
+CheckCircle2,
 HelpCircle,
 Image as ImageIcon,
 Lock,
@@ -57,7 +59,9 @@ export default function SettingsPage() {
   const isViewAllowed =
     isAgencyOwner ||
     (isAgencyStaff &&
-      (hasStaffPermission("SETTINGS", "view") || hasStaffPermission("TEAM", "view")));
+      (hasStaffPermission("SETTINGS", "view") ||
+        hasStaffPermission("TEAM", "view") ||
+        hasStaffPermission("INTEGRATIONS", "view")));
 
   if (!isViewAllowed) {
     return (
@@ -84,10 +88,20 @@ function SettingsPageContent() {
     isAgencyOwner ||
     (hasStaffPermission("SETTINGS", "update") && hasStaffPermission("SETTINGS", "legalTaxProfile"));
   const canViewTeam = isAgencyOwner || hasStaffPermission("TEAM", "view");
+  const canViewIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "view"));
+  const canManageIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "update"));
+  const canDisconnectIntegrations =
+    isAgencyOwner || (isAgencyStaff && hasStaffPermission("INTEGRATIONS", "delete"));
 
   const { isFeatureAllowed, overview, isReadOnly: isCentralReadOnly, readOnlyReason, refreshSubscription } = useSubscription();
-  const [activeTab, setActiveTab] = React.useState<"communication" | "tax" | "branding" | "team">(
-    canViewGeneralSettings ? "communication" : "team"
+  const [activeTab, setActiveTab] = React.useState<"communication" | "tax" | "branding" | "team" | "integrations">(
+    canViewGeneralSettings
+      ? "communication"
+      : canViewTeam
+        ? "team"
+        : "integrations"
   );
 
   // Sync tab with URL search parameter if present and permitted
@@ -95,7 +109,9 @@ function SettingsPageContent() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "team" && canViewTeam) {
+      if (tabParam === "integrations" && canViewIntegrations) {
+        setActiveTab("integrations");
+      } else if (tabParam === "team" && canViewTeam) {
         setActiveTab("team");
       } else if (tabParam === "tax" && canViewTaxProfile) {
         setActiveTab("tax");
@@ -103,9 +119,11 @@ function SettingsPageContent() {
         setActiveTab(tabParam);
       } else if (!canViewGeneralSettings && canViewTeam) {
         setActiveTab("team");
+      } else if (!canViewGeneralSettings && !canViewTeam && canViewIntegrations) {
+        setActiveTab("integrations");
       }
     }
-  }, [canViewGeneralSettings, canViewTaxProfile, canViewTeam]);
+  }, [canViewGeneralSettings, canViewTaxProfile, canViewTeam, canViewIntegrations]);
   const [settings, setSettings] = React.useState<CommunicationSettings | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -515,9 +533,36 @@ function SettingsPageContent() {
               Team & Staff Roles
             </button>
           )}
+          {canViewIntegrations && (
+            <button
+              onClick={() => setActiveTab("integrations")}
+              className={`px-3 sm:px-4 py-2 sm:py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+                activeTab === "integrations"
+                  ? "border-indigo-600 text-indigo-600 bg-indigo-50/30 rounded-t-lg"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Integrations
+            </button>
+          )}
         </div>
 
-        {activeTab === "communication" ? (
+        {activeTab === "integrations" ? (
+          canViewIntegrations ? (
+            <MetaLeadAdsCard
+              isReadOnly={isCentralReadOnly}
+              canManage={canManageIntegrations}
+              canDisconnect={canDisconnectIntegrations}
+            />
+          ) : (
+            <OwnerRestrictedCard
+              featureName="Meta Lead Ads Integration"
+              badgeText="Access Restricted"
+              description="You do not have permission to view Facebook & Instagram Lead Ads integration settings. Please contact your Agency Owner to request access."
+            />
+          )
+        ) : activeTab === "communication" ? (
           loading && !settings ? (
             <div className="bg-white p-12 rounded-2xl border border-slate-200 flex flex-col items-center justify-center space-y-3">
               <RotateCw className="h-8 w-8 text-indigo-600 animate-spin" />

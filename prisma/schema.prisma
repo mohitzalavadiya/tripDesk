@@ -457,6 +457,11 @@ model Agency {
   invitations              AgencyInvitation[]
   staffPermissionProfiles  StaffPermissionProfile[]
   agencyAuditLogs          AgencyAuditLog[]
+  metaIntegrations         MetaIntegration[]
+  metaConnectedPages       MetaConnectedPage[]
+  metaLeadForms            MetaLeadForm[]
+  metaLeadEvents           MetaLeadEvent[]
+  metaLeadImports          MetaLeadImport[]
 
   @@map("agencies")
 }
@@ -661,6 +666,7 @@ model Customer {
   notificationPreference CustomerNotificationPreference?
   travelDocuments TravelDocument[]
   referrals       Referral[]
+  metaLeadImports MetaLeadImport[]
 
 
   @@index([agencyId])
@@ -1558,6 +1564,7 @@ model Enquiry {
   followUps          EnquiryFollowUp[]
   customerNotifications CustomerNotification[]
   bookings           Booking[]
+  metaLeadImports    MetaLeadImport[]
 
   @@unique([agencyId, enquiryNumber])
 
@@ -2692,4 +2699,172 @@ model SupplierPayableAdjustment {
 
   @@index([agencyId, supplierPayableId])
   @@map("supplier_payable_adjustments")
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// 47. META LEAD ADS INTEGRATION (PHASE 1: FOUNDATION & SCHEMA)
+// ═════════════════════════════════════════════════════════════════════
+
+enum MetaIntegrationStatus {
+  CONNECTED
+  EXPIRED
+  REVOKED
+  DISCONNECTED
+  ERROR
+}
+
+enum MetaLeadEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum MetaLeadPlatform {
+  FACEBOOK
+  INSTAGRAM
+  UNKNOWN
+}
+
+model MetaIntegration {
+  id                 String                @id @default(cuid())
+  agencyId           String
+  metaUserId         String
+  metaUserName       String?
+  encryptedUserToken String?
+  tokenKeyVersion    Int                   @default(1)
+  tokenExpiresAt     DateTime?
+  scopes             String[]              @default([])
+  status             MetaIntegrationStatus @default(CONNECTED)
+  connectedByUserId  String?
+  lastError          String?
+  lastCheckedAt      DateTime?
+  disconnectedAt     DateTime?
+  disconnectedBy     String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  agency             Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  connectedPages     MetaConnectedPage[]
+
+  @@unique([agencyId, metaUserId])
+  @@index([agencyId, status])
+  @@map("meta_integrations")
+}
+
+model MetaConnectedPage {
+  id                   String          @id @default(cuid())
+  agencyId             String
+  integrationId        String
+  pageId               String
+  pageName             String
+  encryptedPageToken   String?
+  tokenKeyVersion      Int             @default(1)
+  instagramBusinessId  String?
+  instagramUsername    String?
+  isSubscribed         Boolean         @default(false)
+  subscribedFields     String[]        @default([])
+  isActive             Boolean         @default(true)
+  disconnectedAt       DateTime?
+  lastSyncAt           DateTime?
+  lastError            String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  agency               Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  integration          MetaIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  leadForms            MetaLeadForm[]
+  leadImports          MetaLeadImport[]
+
+  // Note: Partial unique index on ("pageId") WHERE "isActive" = true is created in migration SQL
+  // to enforce strictly ONE active agency owner per Meta Page while allowing historical disconnection/transfer.
+  @@unique([agencyId, pageId])
+  @@index([pageId, isActive])
+  @@index([agencyId, isActive])
+  @@index([integrationId])
+  @@map("meta_connected_pages")
+}
+
+model MetaLeadForm {
+  id               String            @id @default(cuid())
+  agencyId         String
+  connectedPageId  String
+  formId           String
+  formName         String
+  metaStatus       String?
+  locale           String?
+  isEnabled        Boolean           @default(false)
+  fieldMappingJson Json?
+  lastLeadAt       DateTime?
+  lastSyncedAt     DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  agency           Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  connectedPage    MetaConnectedPage @relation(fields: [connectedPageId], references: [id], onDelete: Cascade)
+  leadImports      MetaLeadImport[]
+
+  @@unique([connectedPageId, formId])
+  @@index([agencyId, isEnabled])
+  @@index([formId])
+  @@map("meta_lead_forms")
+}
+
+model MetaLeadEvent {
+  id             String              @id @default(cuid())
+  agencyId       String?
+  pageId         String
+  formId         String?
+  leadgenId      String              @unique
+  rawPayloadJson Json
+  status         MetaLeadEventStatus @default(PENDING)
+  attemptCount   Int                 @default(0)
+  nextRetryAt    DateTime?
+  lastError      String?
+  receivedAt     DateTime            @default(now())
+  processedAt    DateTime?
+  updatedAt      DateTime            @updatedAt
+
+  agency         Agency?             @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  leadImport     MetaLeadImport?
+
+  @@index([status, nextRetryAt])
+  @@index([agencyId, status])
+  @@index([pageId, receivedAt])
+  @@map("meta_lead_events")
+}
+
+model MetaLeadImport {
+  id               String            @id @default(cuid())
+  agencyId         String
+  leadEventId      String            @unique
+  connectedPageId  String
+  leadFormId       String?
+  leadgenId        String            @unique
+  customerId       String?
+  enquiryId        String?
+  platform         MetaLeadPlatform  @default(UNKNOWN)
+  adId             String?
+  adName           String?
+  adsetId          String?
+  adsetName        String?
+  campaignId       String?
+  campaignName     String?
+  rawFieldDataJson Json?
+  metaCreatedAt    DateTime?
+  importedAt       DateTime          @default(now())
+
+  agency           Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  leadEvent        MetaLeadEvent     @relation(fields: [leadEventId], references: [id], onDelete: Cascade)
+  connectedPage    MetaConnectedPage @relation(fields: [connectedPageId], references: [id], onDelete: Cascade)
+  leadForm         MetaLeadForm?     @relation(fields: [leadFormId], references: [id], onDelete: SetNull)
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  enquiry          Enquiry?          @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, importedAt])
+  @@index([agencyId, customerId])
+  @@index([agencyId, enquiryId])
+  @@index([connectedPageId])
+  @@map("meta_lead_imports")
 }
