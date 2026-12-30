@@ -1,0 +1,54 @@
+name: Meta Lead Ads Processing (Production)
+
+# Dedicated production scheduler for Meta Lead Ads lead processing & missed-lead reconciliation.
+# Strictly isolated from staging (`.github/workflows/meta-lead-processing.yml`).
+#
+# NOTE:
+# - GitHub Actions runs scheduled workflows from the repository's default branch (`main`).
+# - Until `META_PRODUCTION_CRON_SECRET` is added to GitHub Actions Secrets, scheduled runs
+#   exit cleanly without error so pre-launch merges do not generate alert noise.
+# - Once `META_PRODUCTION_CRON_SECRET` is configured, any non-2xx HTTP response fails loudly.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: meta-lead-ads-processing-production
+  cancel-in-progress: false
+
+jobs:
+  process-pending-leads:
+    name: Process Pending Meta Lead Events (Production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Trigger production Meta Lead Ads worker
+        env:
+          META_PRODUCTION_CRON_SECRET: ${{ secrets.META_PRODUCTION_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${META_PRODUCTION_CRON_SECRET}" ]; then
+            echo "SKIPPED: META_PRODUCTION_CRON_SECRET is not configured yet (pre-launch safe mode)."
+            exit 0
+          fi
+
+          http_status=$(curl \
+            --silent \
+            --show-error \
+            --output /tmp/meta-prod-process-response.json \
+            --write-out "%{http_code}" \
+            --max-time 60 \
+            --request POST \
+            --header "Authorization: Bearer ${META_PRODUCTION_CRON_SECRET}" \
+            "https://app.yourtraveldesk.in/api/integrations/meta/process")
+
+          echo "Meta production worker HTTP status: ${http_status}"
+          if [ "${http_status}" -lt 200 ] || [ "${http_status}" -ge 300 ]; then
+            echo "ERROR: Meta production lead processing failed with HTTP ${http_status}." >&2
+            exit 1
+          fi
