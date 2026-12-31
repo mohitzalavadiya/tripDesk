@@ -2,6 +2,11 @@
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import {
+  deriveMetaPageConnectionState,
+  getMetaPageConnectionStateMeta,
+  type MetaPageConnectionState,
+} from "@/lib/meta/meta-connection-state";
+import {
   classifyMetaImportStatus,
   formatMetaImportPlatformLabel,
   getMetaImportDisplayTitle,
@@ -42,6 +47,8 @@ interface ConnectedPageSummary {
   isSubscribed: boolean;
   subscribedFields: string[];
   isActive: boolean;
+  hasPageToken?: boolean;
+  connectionState?: MetaPageConnectionState;
   lastSyncAt: string | null;
   lastError: string | null;
   leadForms: LeadFormSummary[];
@@ -539,6 +546,28 @@ export function MetaLeadAdsCard({
           </h4>
           {status.pages.map((page) => {
             const pageBusy = busyId === `page:${page.id}`;
+            const connectionState =
+              page.connectionState ??
+              deriveMetaPageConnectionState({
+                isActive: page.isActive,
+                hasPageToken: page.hasPageToken,
+                isSubscribed: page.isSubscribed,
+                subscribedFields: page.subscribedFields,
+                lastError: page.lastError,
+              });
+            const stateMeta = getMetaPageConnectionStateMeta(connectionState);
+            const statusBadgeClass =
+              stateMeta.statusTone === "emerald"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : stateMeta.statusTone === "rose"
+                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                  : stateMeta.statusTone === "amber"
+                    ? "bg-amber-50 text-amber-700 border border-amber-200"
+                    : "text-slate-500";
+            const webhookBadgeClass =
+              stateMeta.webhookTone === "blue"
+                ? "bg-blue-50 text-blue-700 border border-blue-200"
+                : "bg-amber-50 text-amber-700 border border-amber-200";
             return (
               <div
                 key={page.id}
@@ -553,33 +582,28 @@ export function MetaLeadAdsCard({
                       <span className="text-[10px] font-mono text-slate-500">
                         {page.pageId}
                       </span>
-                      {page.isActive ? (
-                        <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
-                          Active
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] text-slate-500">
-                          Inactive
+                      <Badge
+                        variant={stateMeta.statusTone === "slate" ? "outline" : "default"}
+                        className={`text-[10px] ${statusBadgeClass}`}
+                      >
+                        {stateMeta.statusLabel}
+                      </Badge>
+                      {stateMeta.webhookLabel && (
+                        <Badge className={`text-[10px] ${webhookBadgeClass}`}>
+                          {stateMeta.webhookLabel}
                         </Badge>
                       )}
-                      {page.isSubscribed ? (
-                        <Badge className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px]">
-                          Webhook Subscribed
-                        </Badge>
-                      ) : page.isActive ? (
-                        <Badge className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px]">
-                          Webhook Not Subscribed
-                        </Badge>
-                      ) : null}
                     </div>
                     {page.instagramUsername && (
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         Instagram: @{page.instagramUsername}
                       </p>
                     )}
-                    {page.lastError && (
+                    {page.lastError ? (
                       <p className="text-[11px] text-amber-700 mt-1">{page.lastError}</p>
-                    )}
+                    ) : stateMeta.actionHint ? (
+                      <p className="text-[11px] text-amber-700 mt-1">{stateMeta.actionHint}</p>
+                    ) : null}
                   </div>
 
                   {!isReadOnly && canManage && (
