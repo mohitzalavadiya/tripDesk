@@ -215,3 +215,69 @@ export function isAppSubscribedToLeadgen(
     return idMatches && fields.includes("leadgen");
   });
 }
+
+export interface MetaDebugTokenDataLike {
+  app_id?: string | null;
+  type?: string | null;
+  is_valid?: boolean | null;
+  granular_scopes?: Array<{
+    scope?: string | null;
+    target_ids?: unknown;
+  }> | null;
+}
+
+const REQUIRED_PAGE_DISCOVERY_SCOPES = ["pages_show_list", "leads_retrieval"] as const;
+
+/**
+ * Safely extracts Page IDs explicitly authorized by BOTH `pages_show_list` and
+ * `leads_retrieval` inside a validated `debug_token` response.
+ * Fails closed (`[]`) on invalid tokens, app ID mismatch, or malformed payloads.
+ */
+export function extractAuthorizedMetaPageIds(
+  debugData: MetaDebugTokenDataLike | null | undefined,
+  expectedAppId?: string | null
+): string[] {
+  if (!debugData || debugData.is_valid !== true) {
+    return [];
+  }
+
+  const expected = expectedAppId?.trim();
+  const actualAppId = typeof debugData.app_id === "string" ? debugData.app_id.trim() : "";
+  if (expected && actualAppId && actualAppId !== expected) {
+    return [];
+  }
+  if (expected && !actualAppId) {
+    return [];
+  }
+
+  if (!Array.isArray(debugData.granular_scopes)) {
+    return [];
+  }
+
+  const setsByScope = new Map<string, Set<string>>();
+  for (const entry of debugData.granular_scopes) {
+    const scope = typeof entry?.scope === "string" ? entry.scope.trim() : "";
+    if (!scope || !Array.isArray(entry?.target_ids)) continue;
+
+    let set = setsByScope.get(scope);
+    if (!set) {
+      set = new Set<string>();
+      setsByScope.set(scope, set);
+    }
+
+    for (const rawId of entry.target_ids) {
+      const id = typeof rawId === "string" ? rawId.trim() : "";
+      if (id && /^\d+$/.test(id)) {
+        set.add(id);
+      }
+    }
+  }
+
+  const requiredSets = REQUIRED_PAGE_DISCOVERY_SCOPES.map((scope) => setsByScope.get(scope));
+  if (requiredSets.some((s) => !s || s.size === 0)) {
+    return [];
+  }
+
+  const [first, ...rest] = requiredSets as Set<string>[];
+  return [...first].filter((id) => rest.every((s) => s.has(id)));
+}
