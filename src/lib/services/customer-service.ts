@@ -1,4 +1,4 @@
-import { NotFoundError } from "@/lib/api";
+import { ConflictError, NotFoundError } from "@/lib/api";
 import prisma from "@/lib/prisma";
 import {
   CheckDuplicateCustomerInput,
@@ -750,7 +750,7 @@ export const customerService = {
       // 3. Check for conflict: phone matches customer A, email matches customer B
       if (phoneMatches.length > 0 && emailMatches.length > 0) {
         if (phoneMatches[0].id !== emailMatches[0].id) {
-          throw new Error(
+          throw new ConflictError(
             `Phone (${data.phone}) matches existing customer "${phoneMatches[0].name}", while email (${data.email}) matches a different customer "${emailMatches[0].name}". Please select the intended customer from the existing directory to avoid conflicting records.`
           );
         }
