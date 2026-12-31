@@ -175,7 +175,13 @@ export const metaIntegrationService = {
         where: { agencyId, status: "FAILED" },
       }),
       prisma.metaLeadEvent.findFirst({
-        where: { agencyId },
+        where: {
+          agencyId,
+          rawPayloadJson: {
+            path: ["ingestionSource"],
+            equals: "WEBHOOK",
+          },
+        },
         orderBy: { receivedAt: "desc" },
         select: { receivedAt: true },
       }),

@@ -123,7 +123,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const summary = await metaLeadIngestionService.recordWebhookEvents(notifications);
+    const summary = await metaLeadIngestionService.recordWebhookEvents(notifications, {
+      source: "WEBHOOK",
+    });
     logger.info("Meta webhook events recorded", {
       action: "META_WEBHOOK_RECEIVED",
       outcome: "persisted",
