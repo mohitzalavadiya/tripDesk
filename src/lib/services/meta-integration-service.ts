@@ -2,6 +2,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/api";
 import {
   deriveMetaPageConnectionState,
   evaluateMetaPermissions,
+  extractAuthorizedMetaPageIds,
   isAppSubscribedToLeadgen,
   type MetaPageConnectionState,
 } from "@/lib/meta/meta-connection-state";
@@ -414,6 +415,52 @@ export const metaIntegrationService = {
       );
     }
 
+    // Fallback for Facebook Login for Business: `/me/accounts` may return `[]` or omit
+    // Page access tokens even when `debug_token.granular_scopes` explicitly authorizes Pages.
+    const discoveredPageIdsWithToken = new Set(
+      managedPages
+        .filter((p) => p?.id && typeof p.access_token === "string" && p.access_token.trim().length > 0)
+        .map((p) => String(p.id).trim())
+    );
+
+    if (discoveredPageIdsWithToken.size === 0 || managedPages.length === 0) {
+      try {
+        const debugRes = await graph.debugToken(activeUserToken, params.appId, params.appSecret);
+        const authorizedPageIds = extractAuthorizedMetaPageIds(debugRes?.data, params.appId);
+
+        for (const authorizedPageId of authorizedPageIds) {
+          if (discoveredPageIdsWithToken.has(authorizedPageId)) continue;
+          try {
+            const directPage = await graph.getPageById(authorizedPageId, activeUserToken);
+            if (!directPage?.id || String(directPage.id).trim() !== authorizedPageId) {
+              continue;
+            }
+            const existingIdx = managedPages.findIndex(
+              (p) => String(p?.id || "").trim() === authorizedPageId
+            );
+            if (existingIdx >= 0) {
+              managedPages[existingIdx] = directPage;
+            } else {
+              managedPages.push(directPage);
+            }
+            if (typeof directPage.access_token === "string" && directPage.access_token.trim().length > 0) {
+              discoveredPageIdsWithToken.add(authorizedPageId);
+            }
+          } catch (err) {
+            if (err instanceof MetaGraphApiError && err.isAuthError) {
+              throw err;
+            }
+            // Fail closed for this Page; never fabricate a token
+          }
+        }
+      } catch (err) {
+        if (err instanceof MetaGraphApiError && err.isAuthError) {
+          throw err;
+        }
+        // Fail closed: keep whatever /me/accounts returned without corrupting existing tokens
+      }
+    }
+
     const tokenExpiresAt =
       typeof expiresInSeconds === "number" && expiresInSeconds > 0
         ? new Date(Date.now() + expiresInSeconds * 1000)
@@ -498,18 +545,19 @@ export const metaIntegrationService = {
             data: {
               integrationId: integration.id,
               pageName: page.name,
-              encryptedPageToken: encryptedPageToken ?? null,
-              tokenKeyVersion: keyRing.currentVersion,
+              // Never overwrite an existing valid encrypted Page token with null
+              ...(encryptedPageToken
+                ? {
+                    encryptedPageToken,
+                    tokenKeyVersion: keyRing.currentVersion,
+                    lastError: null,
+                  }
+                : {
+                    lastError: missingTokenError,
+                  }),
               instagramBusinessId: page.instagram_business_account?.id ?? null,
               instagramUsername: page.instagram_business_account?.username ?? null,
-              ...(!encryptedPageToken
-                ? {
-                    isSubscribed: false,
-                    subscribedFields: [],
-                  }
-                : {}),
               lastSyncAt: now,
-              lastError: missingTokenError,
             },
           });
         } else {
@@ -575,7 +623,12 @@ export const metaIntegrationService = {
       },
       include: {
         integration: {
-          select: { id: true, status: true },
+          select: {
+            id: true,
+            metaUserId: true,
+            encryptedUserToken: true,
+            status: true,
+          },
         },
       },
     });
@@ -593,24 +646,6 @@ export const metaIntegrationService = {
     const graph = params.graphClient ?? createMetaGraphClient();
 
     if (params.isActive) {
-      // Fail closed: never activate a Page without a usable, decryptable Page access token
-      if (!page.encryptedPageToken) {
-        const missingMsg =
-          "Page access token is missing. Please reconnect your Meta account before enabling this Page.";
-        await prisma.metaConnectedPage
-          .update({
-            where: { id: page.id },
-            data: {
-              isActive: false,
-              isSubscribed: false,
-              subscribedFields: [],
-              lastError: missingMsg,
-            },
-          })
-          .catch(() => {});
-        throw new ValidationError(missingMsg);
-      }
-
       // Check if another agency currently holds an active connection for this Page
       const otherActiveOwner = await prisma.metaConnectedPage.findFirst({
         where: {
@@ -627,9 +662,106 @@ export const metaIntegrationService = {
         );
       }
 
+      // Safe recovery: if encryptedPageToken is missing, try recovering via stored user token
+      // strictly restricted to Page IDs authorized in `debug_token.granular_scopes`.
+      let activeEncryptedPageToken = page.encryptedPageToken;
+      if (!activeEncryptedPageToken) {
+        const appId = process.env.META_APP_ID?.trim();
+        const appSecret = process.env.META_APP_SECRET?.trim();
+        let recoveryError: string | null = null;
+
+        if (page.integration.encryptedUserToken && appId && appSecret) {
+          try {
+            const userToken = decryptMetaToken(page.integration.encryptedUserToken, {
+              aad: buildUserTokenAad(params.agencyId, page.integration.metaUserId),
+              keyRing,
+            });
+            const debugRes = await graph.debugToken(userToken, appId, appSecret);
+            const authorizedIds = extractAuthorizedMetaPageIds(debugRes?.data, appId);
+
+            if (!authorizedIds.includes(page.pageId)) {
+              recoveryError =
+                "This Facebook Page is not authorized for the required Lead Ads permissions. Please reconnect and grant access to this Page.";
+            } else {
+              const directPage = await graph.getPageById(page.pageId, userToken);
+              const returnedId = String(directPage?.id || "").trim();
+              const rawPageToken =
+                typeof directPage?.access_token === "string"
+                  ? directPage.access_token.trim()
+                  : "";
+
+              if (returnedId !== page.pageId || !rawPageToken) {
+                recoveryError =
+                  "Meta did not return a valid Page access token for this Page. Please reconnect your Meta account.";
+              } else {
+                const newlyEncrypted = encryptMetaToken(rawPageToken, {
+                  aad: buildPageTokenAad(params.agencyId, page.pageId),
+                  keyRing,
+                });
+                // Idempotent conditional write: never overwrite a concurrently persisted token
+                await prisma.metaConnectedPage.updateMany({
+                  where: {
+                    id: page.id,
+                    agencyId: params.agencyId,
+                    encryptedPageToken: null,
+                  },
+                  data: {
+                    encryptedPageToken: newlyEncrypted,
+                    tokenKeyVersion: keyRing.currentVersion,
+                    pageName: directPage.name || page.pageName,
+                    lastError: null,
+                  },
+                });
+                const refreshed = await prisma.metaConnectedPage.findFirst({
+                  where: { id: page.id, agencyId: params.agencyId },
+                  select: { encryptedPageToken: true },
+                });
+                activeEncryptedPageToken = refreshed?.encryptedPageToken ?? newlyEncrypted;
+              }
+            }
+          } catch (err) {
+            if (err instanceof MetaGraphApiError && err.isAuthError) {
+              await prisma.metaIntegration
+                .update({
+                  where: { id: page.integration.id },
+                  data: {
+                    status: MetaIntegrationStatus.EXPIRED,
+                    lastError: err.message,
+                    lastCheckedAt: now,
+                  },
+                })
+                .catch(() => {});
+              recoveryError =
+                "Meta authorization has expired or been revoked. Please reconnect your Meta account.";
+            } else {
+              recoveryError =
+                "Page access token is missing and could not be recovered right now. Please reconnect your Meta account.";
+            }
+          }
+        }
+
+        if (!activeEncryptedPageToken) {
+          const missingMsg =
+            recoveryError ||
+            "Page access token is missing. Please reconnect your Meta account before enabling this Page.";
+          await prisma.metaConnectedPage
+            .update({
+              where: { id: page.id },
+              data: {
+                isActive: false,
+                isSubscribed: false,
+                subscribedFields: [],
+                lastError: missingMsg,
+              },
+            })
+            .catch(() => {});
+          throw new ValidationError(missingMsg);
+        }
+      }
+
       let pageToken: string;
       try {
-        pageToken = decryptMetaToken(page.encryptedPageToken, {
+        pageToken = decryptMetaToken(activeEncryptedPageToken, {
           aad: buildPageTokenAad(params.agencyId, page.pageId),
           keyRing,
         });

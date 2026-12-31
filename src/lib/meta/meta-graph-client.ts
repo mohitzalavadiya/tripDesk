@@ -288,6 +288,36 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
       });
     },
 
+    /** Inspect an OAuth user access token's validity, app_id, and granular_scopes. */
+    async debugToken(
+      inputToken: string,
+      appId: string,
+      appSecret: string
+    ): Promise<{
+      data?: {
+        app_id?: string;
+        type?: string;
+        is_valid?: boolean;
+        scopes?: string[];
+        granular_scopes?: Array<{ scope?: string; target_ids?: string[] }>;
+      };
+    }> {
+      return request<{
+        data?: {
+          app_id?: string;
+          type?: string;
+          is_valid?: boolean;
+          scopes?: string[];
+          granular_scopes?: Array<{ scope?: string; target_ids?: string[] }>;
+        };
+      }>("/debug_token", {
+        query: {
+          input_token: inputToken,
+          access_token: `${appId}|${appSecret}`,
+        },
+      });
+    },
+
     /** List Facebook Pages managed by the authenticated user token. */
     async getManagedPages(userAccessToken: string): Promise<{ data: MetaPageAccount[] }> {
       return request<{ data: MetaPageAccount[] }>("/me/accounts", {
@@ -295,6 +325,20 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
         query: {
           fields: "id,name,access_token,category,tasks,instagram_business_account{id,username}",
           limit: 100,
+        },
+      });
+    },
+
+    /**
+     * Fetch a single authorized Facebook Page directly using the user access token.
+     * Used as fallback when Facebook Login for Business returns `[]` from `/me/accounts`.
+     * Never requests `tasks` (unsupported on direct Page node).
+     */
+    async getPageById(pageId: string, userAccessToken: string): Promise<MetaPageAccount> {
+      return request<MetaPageAccount>(`/${encodeURIComponent(pageId)}`, {
+        accessToken: userAccessToken,
+        query: {
+          fields: "id,name,access_token,category,instagram_business_account{id,username}",
         },
       });
     },
