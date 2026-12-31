@@ -11,7 +11,29 @@ async function run() {
   process.env.META_TOKEN_ENCRYPTION_KEY = "a".repeat(64);
 
   const originalFindManyForms = prisma.metaLeadForm.findMany;
+  const originalUpdateManyForms = prisma.metaLeadForm.updateMany;
+  const originalUpdateManyPages = prisma.metaConnectedPage.updateMany;
+  const originalUpdateManyIntegrations = prisma.metaIntegration.updateMany;
   const originalRecordEvents = metaLeadIngestionService.recordWebhookEvents;
+
+  const syncedFormIds: string[] = [];
+  const syncedPageIds: string[] = [];
+  const checkedIntegrationIds: string[] = [];
+
+  (prisma.metaLeadForm as unknown as { updateMany: (args: { where: { id: string } }) => Promise<{ count: number }> }).updateMany = async (args) => {
+    syncedFormIds.push(args.where.id);
+    return { count: 1 };
+  };
+  (prisma.metaConnectedPage as unknown as { updateMany: (args: { where: { id: { in: string[] } } }) => Promise<{ count: number }> }).updateMany = async (args) => {
+    syncedPageIds.push(...args.where.id.in);
+    return { count: args.where.id.in.length };
+  };
+  (prisma.metaIntegration as unknown as { updateMany: (args: { where: { id?: { in?: string[] } } }) => Promise<{ count: number }> }).updateMany = async (args) => {
+    if (args.where.id?.in) {
+      checkedIntegrationIds.push(...args.where.id.in);
+    }
+    return { count: 1 };
+  };
 
   try {
     // 1. getFormLeads() builds non-PII query with limit, after cursor, and sinceUnix filtering
@@ -259,10 +281,34 @@ async function run() {
       metaLeadIngestionService.pruneExpiredWebhookPayloads = origPrune;
     }
 
-    console.log("META_RECONCILIATION_TESTS: PASS (10/10 groups)");
+    // 11. Heartbeat timestamps are updated on successful check and NOT updated on failed check
+    syncedFormIds.length = 0;
+    syncedPageIds.length = 0;
+    checkedIntegrationIds.length = 0;
+
+    await metaLeadIngestionService.reconcileRecentLeadsForEnabledForms({
+      graphClient: {
+        getFormLeads: async (formId: string) => {
+          if (formId === "form_a") return { data: [] };
+          throw new MetaGraphApiError("Meta outage", 500, 2);
+        },
+      } as unknown as ReturnType<typeof createMetaGraphClient>,
+      nowMs: new Date("2026-12-31T06:20:00Z").getTime(),
+    });
+    assert.deepEqual(syncedFormIds, ["rec_form_a"]);
+    assert.deepEqual(syncedPageIds, ["rec_page_a"]);
+    assert.deepEqual(checkedIntegrationIds, ["int_a"]);
+
+    console.log("META_RECONCILIATION_TESTS: PASS (11/11 groups)");
   } finally {
     (prisma.metaLeadForm as unknown as { findMany: typeof originalFindManyForms }).findMany =
       originalFindManyForms;
+    (prisma.metaLeadForm as unknown as { updateMany: typeof originalUpdateManyForms }).updateMany =
+      originalUpdateManyForms;
+    (prisma.metaConnectedPage as unknown as { updateMany: typeof originalUpdateManyPages }).updateMany =
+      originalUpdateManyPages;
+    (prisma.metaIntegration as unknown as { updateMany: typeof originalUpdateManyIntegrations }).updateMany =
+      originalUpdateManyIntegrations;
     metaLeadIngestionService.recordWebhookEvents = originalRecordEvents;
     if (prevKey === undefined) delete process.env.META_TOKEN_ENCRYPTION_KEY;
     else process.env.META_TOKEN_ENCRYPTION_KEY = prevKey;
