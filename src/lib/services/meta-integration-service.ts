@@ -1,10 +1,16 @@
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api";
 import {
+  deriveMetaPageConnectionState,
+  evaluateMetaPermissions,
+  isAppSubscribedToLeadgen,
+  type MetaPageConnectionState,
+} from "@/lib/meta/meta-connection-state";
+import {
   classifyMetaImportStatus,
   type MetaLeadImportStatus,
 } from "@/lib/meta/meta-import-status";
 import { createMetaGraphClient, MetaGraphApiError, type MetaPageAccount } from "@/lib/meta/meta-graph-client";
-import { META_LEAD_ADS_SCOPES, hashOAuthStateNonce } from "@/lib/meta/meta-oauth-state";
+import { hashOAuthStateNonce } from "@/lib/meta/meta-oauth-state";
 import prisma from "@/lib/prisma";
 import {
   decryptMetaToken,
@@ -49,6 +55,8 @@ export interface SanitizedMetaConnectedPage {
   isSubscribed: boolean;
   subscribedFields: string[];
   isActive: boolean;
+  hasPageToken: boolean;
+  connectionState: MetaPageConnectionState;
   lastSyncAt: Date | null;
   lastError: string | null;
   leadForms: SanitizedMetaLeadForm[];
@@ -140,6 +148,7 @@ export const metaIntegrationService = {
             isSubscribed: true,
             subscribedFields: true,
             isActive: true,
+            encryptedPageToken: true,
             lastSyncAt: true,
             lastError: true,
             leadForms: {
@@ -254,10 +263,27 @@ export const metaIntegrationService = {
     }
 
     const { connectedPages, ...summary } = integration;
+    const sanitizedPages: SanitizedMetaConnectedPage[] = connectedPages.map(
+      ({ encryptedPageToken, ...page }) => {
+        const hasPageToken = Boolean(encryptedPageToken);
+        return {
+          ...page,
+          hasPageToken,
+          connectionState: deriveMetaPageConnectionState({
+            isActive: page.isActive,
+            hasPageToken,
+            isSubscribed: page.isSubscribed,
+            subscribedFields: page.subscribedFields,
+            lastError: page.lastError,
+          }),
+        };
+      }
+    );
+
     return {
       connected: summary.status === MetaIntegrationStatus.CONNECTED,
       integration: summary,
-      pages: connectedPages,
+      pages: sanitizedPages,
       stats,
       recentImports,
       failedEvents,
@@ -324,9 +350,10 @@ export const metaIntegrationService = {
     appSecret: string;
     apiVersion?: string;
     expiresIn?: number;
+    graphClient?: ReturnType<typeof createMetaGraphClient>;
   }): Promise<SanitizedMetaIntegrationStatus> {
     const keyRing = getMetaTokenKeyRingFromEnv();
-    const graph = createMetaGraphClient({ apiVersion: params.apiVersion });
+    const graph = params.graphClient ?? createMetaGraphClient({ apiVersion: params.apiVersion });
 
     // 1. Exchange for long-lived user token (gracefully fallback to short-lived if rejected)
     let activeUserToken = params.shortLivedUserToken;
@@ -345,21 +372,46 @@ export const metaIntegrationService = {
       // Keep validated short-lived token if long-lived exchange fails
     }
 
-    // 2. Verify identity & fetch managed pages BEFORE mutating database
+    // 2. Verify identity, ACTUAL granted permissions, and managed pages BEFORE mutating database.
+    //    If any check fails, abort without overwriting existing working credentials.
     const me = await graph.getMe(activeUserToken);
     if (!me?.id) {
       throw new ValidationError("Unable to verify Meta account identity.");
     }
 
-    let managedPages: MetaPageAccount[] = [];
+    let grantedPermissionsRes;
     try {
-      const pageRes = await graph.getManagedPages(activeUserToken);
-      managedPages = Array.isArray(pageRes?.data) ? pageRes.data : [];
+      grantedPermissionsRes = await graph.getGrantedPermissions(activeUserToken);
     } catch (err) {
       if (err instanceof MetaGraphApiError && err.isAuthError) {
         throw err;
       }
-      // Continue saving user integration even if page list fails temporarily
+      throw new ValidationError(
+        "Unable to verify granted Meta permissions right now. Please try reconnecting."
+      );
+    }
+
+    const permEval = evaluateMetaPermissions(grantedPermissionsRes?.data);
+    if (!permEval.valid) {
+      throw new ValidationError(
+        permEval.message || "Required Meta Lead Ads permissions were not granted."
+      );
+    }
+
+    let managedPages: MetaPageAccount[] = [];
+    try {
+      const pageRes = await graph.getManagedPages(activeUserToken);
+      if (!Array.isArray(pageRes?.data)) {
+        throw new ValidationError("Meta returned an invalid managed Pages response.");
+      }
+      managedPages = pageRes.data;
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof MetaGraphApiError) {
+        throw err;
+      }
+      throw new ValidationError(
+        "Unable to retrieve your managed Facebook Pages from Meta. Please reconnect."
+      );
     }
 
     const tokenExpiresAt =
@@ -390,7 +442,7 @@ export const metaIntegrationService = {
           encryptedUserToken,
           tokenKeyVersion: keyRing.currentVersion,
           tokenExpiresAt,
-          scopes: [...META_LEAD_ADS_SCOPES],
+          scopes: permEval.granted,
           status: MetaIntegrationStatus.CONNECTED,
           connectedByUserId: params.actor.userId,
           lastError: null,
@@ -403,7 +455,7 @@ export const metaIntegrationService = {
           encryptedUserToken,
           tokenKeyVersion: keyRing.currentVersion,
           tokenExpiresAt,
-          scopes: [...META_LEAD_ADS_SCOPES],
+          scopes: permEval.granted,
           status: MetaIntegrationStatus.CONNECTED,
           connectedByUserId: params.actor.userId,
           lastError: null,
@@ -428,12 +480,17 @@ export const metaIntegrationService = {
           select: { id: true, isActive: true },
         });
 
-        const encryptedPageToken = page.access_token
-          ? encryptMetaToken(page.access_token, {
+        const rawPageToken =
+          typeof page.access_token === "string" ? page.access_token.trim() : "";
+        const encryptedPageToken = rawPageToken
+          ? encryptMetaToken(rawPageToken, {
               aad: buildPageTokenAad(params.agencyId, page.id),
               keyRing,
             })
           : null;
+        const missingTokenError = encryptedPageToken
+          ? null
+          : "Meta did not return a Page access token for this Page. Please reconnect and grant full Page access.";
 
         if (existingForAgency) {
           await tx.metaConnectedPage.update({
@@ -441,12 +498,18 @@ export const metaIntegrationService = {
             data: {
               integrationId: integration.id,
               pageName: page.name,
-              encryptedPageToken: encryptedPageToken ?? undefined,
+              encryptedPageToken: encryptedPageToken ?? null,
               tokenKeyVersion: keyRing.currentVersion,
               instagramBusinessId: page.instagram_business_account?.id ?? null,
               instagramUsername: page.instagram_business_account?.username ?? null,
+              ...(!encryptedPageToken
+                ? {
+                    isSubscribed: false,
+                    subscribedFields: [],
+                  }
+                : {}),
               lastSyncAt: now,
-              lastError: null,
+              lastError: missingTokenError,
             },
           });
         } else {
@@ -465,6 +528,7 @@ export const metaIntegrationService = {
               isActive: false,
               isSubscribed: false,
               lastSyncAt: now,
+              lastError: missingTokenError,
             },
           });
         }
@@ -502,6 +566,7 @@ export const metaIntegrationService = {
     pageRecordId: string;
     isActive: boolean;
     actor: MetaActor;
+    graphClient?: ReturnType<typeof createMetaGraphClient>;
   }): Promise<SanitizedMetaIntegrationStatus> {
     const page = await prisma.metaConnectedPage.findFirst({
       where: {
@@ -525,9 +590,27 @@ export const metaIntegrationService = {
 
     const now = new Date();
     const keyRing = getMetaTokenKeyRingFromEnv();
-    const graph = createMetaGraphClient();
+    const graph = params.graphClient ?? createMetaGraphClient();
 
     if (params.isActive) {
+      // Fail closed: never activate a Page without a usable, decryptable Page access token
+      if (!page.encryptedPageToken) {
+        const missingMsg =
+          "Page access token is missing. Please reconnect your Meta account before enabling this Page.";
+        await prisma.metaConnectedPage
+          .update({
+            where: { id: page.id },
+            data: {
+              isActive: false,
+              isSubscribed: false,
+              subscribedFields: [],
+              lastError: missingMsg,
+            },
+          })
+          .catch(() => {});
+        throw new ValidationError(missingMsg);
+      }
+
       // Check if another agency currently holds an active connection for this Page
       const otherActiveOwner = await prisma.metaConnectedPage.findFirst({
         where: {
@@ -544,8 +627,32 @@ export const metaIntegrationService = {
         );
       }
 
-      // Sync Lead Forms & leadgen subscription using decrypted Page token.
-      // Start with false so we never falsely report a Page as webhook-ready if subscription fails.
+      let pageToken: string;
+      try {
+        pageToken = decryptMetaToken(page.encryptedPageToken, {
+          aad: buildPageTokenAad(params.agencyId, page.pageId),
+          keyRing,
+        });
+      } catch {
+        const decryptMsg =
+          "Unable to read the stored Page access token. Please reconnect your Meta account.";
+        await prisma.metaConnectedPage
+          .update({
+            where: { id: page.id },
+            data: {
+              isActive: false,
+              isSubscribed: false,
+              subscribedFields: [],
+              lastError: decryptMsg,
+            },
+          })
+          .catch(() => {});
+        throw new ValidationError(decryptMsg);
+      }
+
+      // Verify existing subscription BEFORE mutating, then subscribe if needed and re-verify.
+      // Never assume subscription succeeded without verified `GET /{pageId}/subscribed_apps` confirmation.
+      const configuredAppId = process.env.META_APP_ID?.trim() || undefined;
       let isSubscribed = false;
       let syncError: string | null = null;
       let syncedForms: Array<{
@@ -555,29 +662,65 @@ export const metaIntegrationService = {
         locale?: string;
       }> = [];
 
-      if (page.encryptedPageToken) {
-        try {
-          const pageToken = decryptMetaToken(page.encryptedPageToken, {
-            aad: buildPageTokenAad(params.agencyId, page.pageId),
-            keyRing,
-          });
-          const subRes = await graph.subscribePageToLeadgen(page.pageId, pageToken);
-          isSubscribed = Boolean(subRes?.success);
-
-          const formsRes = await graph.getPageLeadForms(page.pageId, pageToken);
-          syncedForms = Array.isArray(formsRes?.data) ? formsRes.data : [];
-        } catch (err) {
-          if (err instanceof MetaGraphApiError) {
-            syncError = err.message;
-            if (err.isAuthError) {
-              await prisma.metaIntegration.update({
-                where: { id: page.integration.id },
-                data: { status: MetaIntegrationStatus.EXPIRED, lastError: err.message, lastCheckedAt: now },
-              });
-            }
-          } else {
-            syncError = "Unable to subscribe or sync lead forms from Meta.";
+      try {
+        const existingSubs = await graph.getPageSubscribedApps(page.pageId, pageToken);
+        if (isAppSubscribedToLeadgen(existingSubs?.data, configuredAppId)) {
+          isSubscribed = true;
+        } else {
+          await graph.subscribePageToLeadgen(page.pageId, pageToken);
+          const verifiedSubs = await graph.getPageSubscribedApps(page.pageId, pageToken);
+          isSubscribed = isAppSubscribedToLeadgen(verifiedSubs?.data, configuredAppId);
+          if (!isSubscribed) {
+            syncError =
+              "Page webhook subscription could not be verified for leadgen. Please re-select the Page to retry.";
           }
+        }
+      } catch (err) {
+        if (err instanceof MetaGraphApiError) {
+          if (err.isAuthError) {
+            await prisma.metaIntegration.update({
+              where: { id: page.integration.id },
+              data: { status: MetaIntegrationStatus.EXPIRED, lastError: err.message, lastCheckedAt: now },
+            });
+            await prisma.metaConnectedPage
+              .update({
+                where: { id: page.id },
+                data: {
+                  isActive: false,
+                  isSubscribed: false,
+                  subscribedFields: [],
+                  lastError: "Meta authorization for this Page is expired or revoked. Please reconnect.",
+                },
+              })
+              .catch(() => {});
+            throw new ValidationError(
+              "Meta authorization for this Page is expired or revoked. Please reconnect your Meta account."
+            );
+          }
+          syncError = `Webhook subscription verification unavailable (${err.isRateLimit ? "rate limit" : "Meta API error"}). Please retry.`;
+        } else {
+          syncError = "Webhook subscription verification unavailable. Please retry.";
+        }
+      }
+
+      try {
+        const formsRes = await graph.getPageLeadForms(page.pageId, pageToken);
+        syncedForms = Array.isArray(formsRes?.data) ? formsRes.data : [];
+      } catch (err) {
+        if (err instanceof MetaGraphApiError && err.isAuthError) {
+          await prisma.metaIntegration.update({
+            where: { id: page.integration.id },
+            data: { status: MetaIntegrationStatus.EXPIRED, lastError: err.message, lastCheckedAt: now },
+          });
+          throw new ValidationError(
+            "Meta authorization expired while syncing lead forms. Please reconnect your Meta account."
+          );
+        }
+        if (!syncError) {
+          syncError =
+            err instanceof MetaGraphApiError
+              ? err.message
+              : "Unable to sync lead forms from Meta.";
         }
       }
 

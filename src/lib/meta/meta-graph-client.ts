@@ -271,6 +271,15 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
       });
     },
 
+    /** Fetch actual granted/declined permissions for the authenticated Meta user token. */
+    async getGrantedPermissions(
+      userAccessToken: string
+    ): Promise<{ data: Array<{ permission: string; status: string }> }> {
+      return request<{ data: Array<{ permission: string; status: string }> }>("/me/permissions", {
+        accessToken: userAccessToken,
+      });
+    },
+
     /** Revoke app permissions granted by the user (best-effort on disconnect). */
     async revokeAppPermissions(metaUserId: string, userAccessToken: string): Promise<{ success: boolean }> {
       return request<{ success: boolean }>(`/${encodeURIComponent(metaUserId)}/permissions`, {
@@ -299,6 +308,19 @@ export function createMetaGraphClient(options: MetaGraphClientOptions = {}) {
           subscribed_fields: "leadgen",
         },
       });
+    },
+
+    /** Verify apps and webhook fields currently subscribed on a Facebook Page. */
+    async getPageSubscribedApps(
+      pageId: string,
+      pageAccessToken: string
+    ): Promise<{ data: Array<{ id?: string; name?: string; subscribed_fields?: string[] }> }> {
+      return request<{ data: Array<{ id?: string; name?: string; subscribed_fields?: string[] }> }>(
+        `/${encodeURIComponent(pageId)}/subscribed_apps`,
+        {
+          accessToken: pageAccessToken,
+        }
+      );
     },
 
     /** Unsubscribe this app from a Facebook Page's webhooks. */
