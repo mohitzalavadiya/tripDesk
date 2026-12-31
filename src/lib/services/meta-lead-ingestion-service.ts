@@ -32,6 +32,8 @@ class MetaPermanentLeadError extends Error {
   }
 }
 
+export type MetaLeadIngestionSource = "WEBHOOK" | "RECONCILIATION";
+
 export interface RecordWebhookEventsSummary {
   received: number;
   queued: number;
@@ -66,8 +68,10 @@ export const metaLeadIngestionService = {
    * Never performs Graph API calls inside the webhook request.
    */
   async recordWebhookEvents(
-    notifications: ExtractedMetaLeadgenNotification[]
+    notifications: ExtractedMetaLeadgenNotification[],
+    options?: { source?: MetaLeadIngestionSource }
   ): Promise<RecordWebhookEventsSummary> {
+    const ingestionSource = options?.source;
     const summary: RecordWebhookEventsSummary = {
       received: notifications.length,
       queued: 0,
@@ -112,6 +116,7 @@ export const metaLeadIngestionService = {
         adId: notification.adId,
         adgroupId: notification.adgroupId,
         createdTime: notification.createdTime,
+        ...(ingestionSource ? { ingestionSource } : {}),
       };
 
       let agencyId: string | null = null;
@@ -814,7 +819,9 @@ export const metaLeadIngestionService = {
       if (discoveredNotifications.length > 0) {
         summary.leadsDiscovered += discoveredNotifications.length;
         try {
-          const recSummary = await this.recordWebhookEvents(discoveredNotifications);
+          const recSummary = await this.recordWebhookEvents(discoveredNotifications, {
+            source: "RECONCILIATION",
+          });
           summary.queued += recSummary.queued;
           summary.duplicates += recSummary.duplicates;
         } catch {

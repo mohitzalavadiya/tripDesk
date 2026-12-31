@@ -397,7 +397,7 @@ export function MetaLeadAdsCard({
           </div>
           <div
             className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
-            title="Latest webhook or lead event received for this agency (excludes unowned Meta dummy test callbacks)"
+            title="Latest confirmed Meta webhook delivery received for this agency (excludes reconciliation syncs and unowned dummy test callbacks)"
           >
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
               Last Webhook
