@@ -61,6 +61,7 @@ interface IntegrationSummary {
 interface MetaOperationalStats {
   lastWebhookReceivedAt: string | null;
   lastSuccessfulImportAt: string | null;
+  lastWorkerSyncAt?: string | null;
   pendingEventsCount: number;
   failedEventsCount: number;
 }
@@ -343,11 +344,13 @@ export function MetaLeadAdsCard({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Last Checked
+              Last Worker Sync
             </span>
             <span className="font-semibold text-slate-900 block mt-0.5">
-              {integration.lastCheckedAt
-                ? new Date(integration.lastCheckedAt).toLocaleString("en-IN")
+              {status?.stats?.lastWorkerSyncAt || integration.lastCheckedAt
+                ? new Date(
+                    status?.stats?.lastWorkerSyncAt || integration.lastCheckedAt || ""
+                  ).toLocaleString("en-IN")
                 : "—"}
             </span>
           </div>
@@ -392,7 +395,10 @@ export function MetaLeadAdsCard({
               {status.stats.failedEventsCount}
             </span>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+          <div
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
+            title="Latest webhook or lead event received for this agency (excludes unowned Meta dummy test callbacks)"
+          >
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
               Last Webhook
             </span>

@@ -671,6 +671,9 @@ export const metaLeadIngestionService = {
     }
 
     const graph = options?.graphClient ?? createMetaGraphClient();
+    const runTimestamp = new Date(nowMs);
+    const checkedPageIds = new Set<string>();
+    const checkedIntegrationIds = new Set<string>();
 
     for (const form of enabledForms) {
       if (summary.skippedRateLimited) break;
@@ -678,6 +681,7 @@ export const metaLeadIngestionService = {
       if (!page?.encryptedPageToken) continue;
 
       summary.formsChecked += 1;
+      let formSucceeded = true;
 
       // Overlapping window: max(now - 72h, min(now - defaultLookback, lastLeadAt - 2h))
       const defaultSinceMs = nowMs - defaultLookbackHours * 60 * 60 * 1000;
@@ -719,6 +723,7 @@ export const metaLeadIngestionService = {
           });
 
           if (!response || !Array.isArray(response.data)) {
+            formSucceeded = false;
             summary.errors += 1;
             logger.error("Meta reconciliation received malformed leads response", {
               action: "META_RECONCILE_ERROR",
@@ -756,6 +761,7 @@ export const metaLeadIngestionService = {
           seenCursors.add(nextCursor);
           afterCursor = nextCursor;
         } catch (err) {
+          formSucceeded = false;
           summary.errors += 1;
           if (err instanceof MetaGraphApiError && err.isRateLimit) {
             summary.skippedRateLimited = true;
@@ -793,6 +799,17 @@ export const metaLeadIngestionService = {
         }
       }
 
+      if (formSucceeded) {
+        checkedPageIds.add(page.id);
+        checkedIntegrationIds.add(page.integrationId);
+        await prisma.metaLeadForm
+          .updateMany({
+            where: { id: form.id, agencyId: page.agencyId },
+            data: { lastSyncedAt: runTimestamp },
+          })
+          .catch(() => {});
+      }
+
       if (discoveredNotifications.length > 0) {
         summary.leadsDiscovered += discoveredNotifications.length;
         try {
@@ -810,6 +827,27 @@ export const metaLeadIngestionService = {
           });
         }
       }
+    }
+
+    if (checkedPageIds.size > 0) {
+      await prisma.metaConnectedPage
+        .updateMany({
+          where: { id: { in: [...checkedPageIds] }, isActive: true },
+          data: { lastSyncAt: runTimestamp },
+        })
+        .catch(() => {});
+    }
+
+    if (checkedIntegrationIds.size > 0) {
+      await prisma.metaIntegration
+        .updateMany({
+          where: {
+            id: { in: [...checkedIntegrationIds] },
+            status: MetaIntegrationStatus.CONNECTED,
+          },
+          data: { lastCheckedAt: runTimestamp },
+        })
+        .catch(() => {});
     }
 
     if (summary.queued > 0 || summary.errors > 0 || summary.skippedRateLimited) {
