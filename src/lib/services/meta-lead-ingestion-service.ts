@@ -1,3 +1,4 @@
+import { ConflictError } from "@/lib/api";
 import { logger } from "@/lib/logger";
 import { createMetaGraphClient, MetaGraphApiError } from "@/lib/meta/meta-graph-client";
 import {
@@ -397,7 +398,7 @@ export const metaLeadIngestionService = {
             email: normalized.email,
           });
         } catch (err) {
-          if (err instanceof Error && err.name === "ConflictError") {
+          if (err instanceof ConflictError || (err instanceof Error && err.name === "ConflictError")) {
             throw new MetaPermanentLeadError(
               "Customer match conflict between submitted phone and email. Review manually."
             );
