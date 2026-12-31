@@ -57,6 +57,7 @@ export interface SanitizedMetaConnectedPage {
 export interface SanitizedMetaOperationalStats {
   lastWebhookReceivedAt: Date | null;
   lastSuccessfulImportAt: Date | null;
+  lastWorkerSyncAt: Date | null;
   pendingEventsCount: number;
   failedEventsCount: number;
 }
@@ -219,9 +220,25 @@ export const metaIntegrationService = {
       importStatus: classifyMetaImportStatus(item),
     }));
 
+    const latestPageSyncAt = integration
+      ? integration.connectedPages.reduce<Date | null>((latest, page) => {
+          if (!page.lastSyncAt) return latest;
+          if (!latest || page.lastSyncAt.getTime() > latest.getTime()) return page.lastSyncAt;
+          return latest;
+        }, null)
+      : null;
+
+    const lastWorkerSyncAt =
+      latestPageSyncAt && integration?.lastCheckedAt
+        ? latestPageSyncAt.getTime() >= integration.lastCheckedAt.getTime()
+          ? latestPageSyncAt
+          : integration.lastCheckedAt
+        : latestPageSyncAt ?? integration?.lastCheckedAt ?? null;
+
     const stats: SanitizedMetaOperationalStats = {
       lastWebhookReceivedAt: lastWebhook?.receivedAt ?? null,
       lastSuccessfulImportAt: lastImport?.importedAt ?? null,
+      lastWorkerSyncAt,
       pendingEventsCount,
       failedEventsCount,
     };
